@@ -1,149 +1,96 @@
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR } from './config.js';
+// Postgres (Supabase) connection and tables.
+import pg from 'pg';
 
-export const db = new DatabaseSync(path.join(DATA_DIR, 'revere.db'));
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+const raw = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+let pool = null;
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+function makePool() {
+  if (!raw) throw Object.assign(new Error('The database is not connected yet. Set DATABASE_URL to your Supabase connection string.'), { status: 503 });
+  const url = new URL(raw);
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+  url.search = ''; // ssl is set below, not by ?sslmode= in the string
+  // Always encrypted. With DATABASE_CA_CERT (Supabase's CA certificate) the server's identity is checked too.
+  const ca = process.env.DATABASE_CA_CERT;
+  const ssl = local ? false : ca ? { ca: ca.replace(/\\n/g, '\n'), rejectUnauthorized: true } : { rejectUnauthorized: false };
+  const p = new pg.Pool({ connectionString: url.toString(), ssl, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
+  p.on('error', (err) => console.error('Database connection dropped:', err.message));
+  return p;
+}
+
+// Everything lives in its own schema, which Supabase's public Data API does not expose,
+// and row level security is switched on with no policies as a second lock.
+export const SCHEMA = 'revere_books';
+const TABLES = ['users', 'sessions', 'docs', 'login_attempts', 'app_state'];
+const SETUP = `
+CREATE SCHEMA IF NOT EXISTS ${SCHEMA};
+CREATE TABLE IF NOT EXISTS ${SCHEMA}.users (
+  id SERIAL PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('owner','bookkeeper','viewer')),
   password_hash TEXT NOT NULL,
-  disabled INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  disabled BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS sessions (
+CREATE TABLE IF NOT EXISTS ${SCHEMA}.sessions (
   token_hash TEXT PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at INTEGER NOT NULL
+  user_id INTEGER NOT NULL REFERENCES ${SCHEMA}.users(id) ON DELETE CASCADE,
+  expires_at BIGINT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS plaid_items (
-  id INTEGER PRIMARY KEY,
-  item_id TEXT NOT NULL UNIQUE,
-  access_token_enc TEXT NOT NULL,
-  institution_name TEXT,
-  cursor TEXT,
-  last_synced_at TEXT,
-  error TEXT
+CREATE TABLE IF NOT EXISTS ${SCHEMA}.docs (
+  collection TEXT NOT NULL,
+  id TEXT NOT NULL,
+  data JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by INTEGER,
+  PRIMARY KEY (collection, id)
 );
-CREATE TABLE IF NOT EXISTS accounts (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  institution TEXT NOT NULL DEFAULT '',
-  type TEXT NOT NULL DEFAULT 'chequing' CHECK (type IN ('chequing','savings','credit','cash')),
-  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','plaid')),
-  opening_balance_cents INTEGER NOT NULL DEFAULT 0,
-  balance_date TEXT,                        -- day someone last stated the real balance
-  plaid_item_id INTEGER REFERENCES plaid_items(id) ON DELETE SET NULL,
-  plaid_account_id TEXT UNIQUE,
-  plaid_balance_cents INTEGER,
-  plaid_balance_at TEXT,
-  mask TEXT,
-  archived INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+CREATE TABLE IF NOT EXISTS ${SCHEMA}.login_attempts (
+  key TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS categories (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  kind TEXT NOT NULL CHECK (kind IN ('income','expense','transfer')),
-  archived INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS rules (
-  id INTEGER PRIMARY KEY,
-  pattern TEXT NOT NULL,
-  direction TEXT NOT NULL DEFAULT 'any' CHECK (direction IN ('any','in','out')),
-  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE
-);
-CREATE TABLE IF NOT EXISTS transactions (
-  id INTEGER PRIMARY KEY,
-  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  date TEXT NOT NULL,
-  description TEXT NOT NULL,
-  amount_cents INTEGER NOT NULL,            -- positive = money in, negative = money out
-  category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
-  notes TEXT NOT NULL DEFAULT '',
-  source TEXT NOT NULL CHECK (source IN ('manual','csv','plaid')),
-  external_id TEXT,                         -- Plaid transaction id
-  fingerprint TEXT,                         -- CSV de-duplication key
-  pending INTEGER NOT NULL DEFAULT 0,
-  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS tx_account_date ON transactions(account_id, date);
-CREATE INDEX IF NOT EXISTS tx_date ON transactions(date);
-CREATE UNIQUE INDEX IF NOT EXISTS tx_external ON transactions(external_id) WHERE external_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS tx_fingerprint ON transactions(account_id, fingerprint) WHERE fingerprint IS NOT NULL;
-`);
+CREATE INDEX IF NOT EXISTS login_attempts_key ON ${SCHEMA}.login_attempts (key, at);
+CREATE TABLE IF NOT EXISTS ${SCHEMA}.app_state (k TEXT PRIMARY KEY, v BIGINT NOT NULL);
+INSERT INTO ${SCHEMA}.app_state (k, v) VALUES ('rev', 0) ON CONFLICT DO NOTHING;
+${TABLES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
+`;
 
-// Starting categories for a massage / physio clinic. Editable in the app.
-const DEFAULT_CATEGORIES = [
-  ['Patient payments', 'income'],
-  ['Insurance direct billing', 'income'],
-  ['ICBC claims', 'income'],
-  ['Gift cards & product sales', 'income'],
-  ['Other income', 'income'],
-  ['Practitioner pay', 'expense'],
-  ['Staff payroll', 'expense'],
-  ['Rent', 'expense'],
-  ['Utilities, phone & internet', 'expense'],
-  ['Clinic supplies & linens', 'expense'],
-  ['Equipment & repairs', 'expense'],
-  ['Software & booking system', 'expense'],
-  ['Marketing', 'expense'],
-  ['Insurance & licences', 'expense'],
-  ['Professional fees', 'expense'],
-  ['Bank & card fees', 'expense'],
-  ['GST & taxes', 'expense'],
-  ['Other expenses', 'expense'],
-  ['Owner draw', 'transfer'],
-  ['Transfers between accounts', 'transfer'],
-];
-if (db.prepare('SELECT COUNT(*) AS n FROM categories').get().n === 0) {
-  const ins = db.prepare('INSERT INTO categories (name, kind) VALUES (?, ?)');
-  for (const [name, kind] of DEFAULT_CATEGORIES) ins.run(name, kind);
-
-  // Starting rules: text found in a bank description -> category.
-  // 'in' / 'out' limits a rule to deposits or to payments. Editable in the app.
-  const DEFAULT_RULES = {
-    'Patient payments': [['square', 'in'], ['moneris', 'in'], ['stripe', 'in'], ['global payments', 'in'], ['clover', 'in'], ['chase paymentech', 'in'], ['jane payments', 'in'], ['merchant deposit', 'in'], ['pos deposit', 'in']],
-    'Insurance direct billing': [['pacific blue cross', 'in'], ['blue cross', 'in'], ['sun life', 'in'], ['manulife', 'in'], ['canada life', 'in'], ['great-west', 'in'], ['green shield', 'in'], ['greenshield', 'in'], ['desjardins', 'in'], ['telus health', 'in'], ['telus eclaims', 'in'], ['equitable life', 'in'], ['ia financial', 'in'], ['industrial alliance', 'in'], ['claimsecure', 'in'], ['medavie', 'in'], ['johnson inc', 'in'], ['ssq', 'in'], ['beneva', 'in'], ['worksafe', 'in'], ['wcb', 'in'], ['msp', 'in']],
-    'ICBC claims': [['icbc', 'in'], ['insurance corp of bc', 'in'], ['insurance corporation of b', 'in']],
-    'Staff payroll': [['payroll', 'out'], ['wagepoint', 'out'], ['adp', 'out'], ['ceridian', 'out'], ['payworks', 'out'], ['humi', 'out'], ['rise people', 'out']],
-    'Rent': [['rent', 'out'], ['lease', 'out'], ['property management', 'out'], ['realty', 'out']],
-    'Utilities, phone & internet': [['bc hydro', 'out'], ['fortis', 'out'], ['telus', 'out'], ['rogers', 'out'], ['shaw', 'out'], ['bell canada', 'out'], ['fido', 'out'], ['koodo', 'out'], ['freedom mobile', 'out'], ['city of surrey', 'out']],
-    'Clinic supplies & linens': [['massage supplies', 'out'], ['biotone', 'out'], ['orthocanada', 'out'], ['ortho canada', 'out'], ['amazon', 'out'], ['amzn', 'out'], ['costco', 'out'], ['staples', 'out'], ['london drugs', 'out'], ['walmart', 'out'], ['canadian linen', 'out'], ['laundry', 'out'], ['linen', 'out'], ['linens', 'out'], ['dollarama', 'out'], ['shoppers drug', 'out']],
-    'Equipment & repairs': [['home depot', 'out'], ['canadian tire', 'out'], ['best buy', 'out'], ['ikea', 'out'], ['rona', 'out']],
-    'Software & booking system': [['jane app', 'out'], ['janeapp', 'out'], ['jane software', 'out'], ['quickbooks', 'out'], ['intuit', 'out'], ['xero', 'out'], ['microsoft', 'out'], ['google workspace', 'out'], ['gsuite', 'out'], ['adobe', 'out'], ['canva', 'out'], ['zoom', 'out'], ['dropbox', 'out'], ['godaddy', 'out'], ['squarespace', 'out'], ['wix', 'out'], ['mailchimp', 'out'], ['apple.com', 'out'], ['openai', 'out'], ['anthropic', 'out']],
-    'Marketing': [['facebk', 'out'], ['facebook', 'out'], ['meta ads', 'out'], ['google ads', 'out'], ['instagram', 'out'], ['yelp', 'out'], ['vistaprint', 'out'], ['yellow pages', 'out'], ['tiktok', 'out']],
-    'Insurance & licences': [['icbc', 'out'], ['insurance', 'out'], ['intact', 'out'], ['aviva', 'out'], ['cmtbc', 'out'], ['rmtbc', 'out'], ['college of', 'out'], ['business licence', 'out'], ['business license', 'out'], ['bc registry', 'out']],
-    'Professional fees': [['cpa', 'out'], ['accounting', 'out'], ['bookkeeping', 'out'], ['bookkeeper', 'out'], ['accountant', 'out'], ['lawyer', 'out'], ['law corp', 'out'], ['notary', 'out'], ['llp', 'out']],
-    'Bank & card fees': [['monthly fee', 'out'], ['service charge', 'out'], ['service fee', 'out'], ['account fee', 'out'], ['nsf', 'out'], ['overdraft', 'out'], ['interest charge', 'out'], ['annual fee', 'out'], ['merchant fee', 'out'], ['moneris', 'out'], ['square', 'out'], ['stripe', 'out'], ['global payments', 'out'], ['e-transfer fee', 'out'], ['interac fee', 'out']],
-    'GST & taxes': [['receiver general', 'out'], ['cra', 'out'], ['canada revenue', 'out'], ['gst', 'out'], ['revenue canada', 'out'], ['worksafebc', 'out'], ['worksafe bc', 'out'], ['minister of finance', 'out'], ['property tax', 'out']],
-    'Other income': [['interest paid', 'in'], ['deposit interest', 'in'], ['gst refund', 'in'], ['canada revenue', 'in']],
-    'Owner draw': [['owner draw', 'out'], ['owners draw', 'out'], ['shareholder', 'out'], ['dividend', 'out']],
-    'Transfers between accounts': [['transfer to', 'any'], ['transfer from', 'any'], ['tfr-to', 'any'], ['tfr-fr', 'any'], ['online transfer', 'any'], ['online banking transfer', 'any'], ['credit card payment', 'any'], ['payment - thank you', 'any'], ['payment thank you', 'any'], ['visa payment', 'any'], ['mastercard payment', 'any']],
-  };
-  const catId = db.prepare('SELECT id FROM categories WHERE name = ?');
-  const insRule = db.prepare('INSERT INTO rules (pattern, direction, category_id) VALUES (?, ?, ?)');
-  for (const [name, rules] of Object.entries(DEFAULT_RULES)) {
-    const id = catId.get(name).id;
-    for (const [pattern, direction] of rules) insRule.run(pattern, direction, id);
+let ready = null;
+async function init() {
+  pool = pool || makePool();
+  // One at a time across cold starts that happen together.
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(727274)');
+    await client.query(SETUP);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
 }
 
-export function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
+export async function q(text, params) {
+  if (!ready) ready = init().catch((err) => { ready = null; throw err; });
+  await ready;
+  return pool.query(text, params);
+}
+
+export async function tx(fn) {
+  await q('SELECT 1');
+  const client = await pool.connect();
   try {
-    const out = fn();
-    db.exec('COMMIT');
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
     return out;
   } catch (err) {
-    db.exec('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
+  } finally {
+    client.release();
   }
 }
-
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: process.env.TZ || 'America/Vancouver' });

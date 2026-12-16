@@ -1,23 +1,26 @@
 import crypto from 'node:crypto';
-import { db } from './db.js';
-import { PRODUCTION, ENCRYPTION_KEY } from './config.js';
+import { promisify } from 'node:util';
+import { q, SCHEMA } from './db.js';
 
+const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'revere_session';
 const SESSION_DAYS = 14;
 const RANK = { viewer: 1, bookkeeper: 2, owner: 3 };
+const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+export const PRODUCTION = Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
 
-export function hashPassword(password) {
+export async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  const hash = await scrypt(password, salt, 64, SCRYPT);
   return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
 }
 
-export function verifyPassword(password, stored) {
+export async function verifyPassword(password, stored) {
   const [scheme, saltHex, hashHex] = String(stored).split('$');
-  if (scheme !== 'scrypt') return false;
+  if (scheme !== 'scrypt' || !saltHex || !hashHex) return false;
+  const actual = await scrypt(password, Buffer.from(saltHex, 'hex'), 64, SCRYPT);
   const expected = Buffer.from(hashHex, 'hex');
-  const actual = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
-  return crypto.timingSafeEqual(expected, actual);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
 export function checkPasswordStrength(password) {
@@ -28,42 +31,39 @@ export function checkPasswordStrength(password) {
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function startSession(res, userId) {
+export async function startSession(res, userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = Date.now() + SESSION_DAYS * 86400_000;
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha(token), userId, expires);
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  await q(`INSERT INTO ${SCHEMA}.sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`, [sha(token), userId, expires]);
+  await q(`DELETE FROM ${SCHEMA}.sessions WHERE expires_at < $1`, [Date.now()]);
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: PRODUCTION, maxAge: SESSION_DAYS * 86400_000, path: '/' });
 }
 
-export function endSession(req, res) {
-  const token = readCookie(req);
-  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(token));
-  res.clearCookie(COOKIE, { path: '/' });
-}
-
-export function endAllSessions(userId) {
-  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-}
-
 function readCookie(req) {
-  const header = req.headers.cookie || '';
-  for (const part of header.split(';')) {
+  for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
     if (i > 0 && part.slice(0, i).trim() === COOKIE) return decodeURIComponent(part.slice(i + 1).trim());
   }
   return null;
 }
 
-// Attaches req.user when a valid session cookie is present.
-export function loadUser(req, _res, next) {
+export async function endSession(req, res) {
+  const token = readCookie(req);
+  if (token) await q(`DELETE FROM ${SCHEMA}.sessions WHERE token_hash = $1`, [sha(token)]);
+  res.clearCookie(COOKIE, { path: '/' });
+}
+
+export const endAllSessions = (userId) => q(`DELETE FROM ${SCHEMA}.sessions WHERE user_id = $1`, [userId]);
+
+export async function loadUser(req, _res, next) {
   const token = readCookie(req);
   if (token) {
-    const row = db
-      .prepare(`SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
-                WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0`)
-      .get(sha(token), Date.now());
-    if (row) req.user = row;
+    const { rows } = await q(
+      `SELECT u.id, u.email, u.name, u.role FROM ${SCHEMA}.sessions s JOIN ${SCHEMA}.users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.expires_at > $2 AND NOT u.disabled`,
+      [sha(token), Date.now()]
+    );
+    if (rows[0]) req.user = rows[0];
   }
   next();
 }
@@ -74,33 +74,26 @@ export const requireRole = (role) => (req, res, next) => {
   next();
 };
 
-// Cross-site request forgery guard: state-changing calls must come from our
-// own pages, which always send this header (other sites cannot).
+// State-changing calls must come from our own page, which always sends this header (other sites cannot).
 export function csrfGuard(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   if (req.get('X-Requested-With') !== 'revere-books') return res.status(403).json({ error: 'Request blocked.' });
   const origin = req.get('Origin');
   if (origin) {
-    try {
-      if (new URL(origin).host !== req.get('Host')) return res.status(403).json({ error: 'Request blocked.' });
-    } catch {
-      return res.status(403).json({ error: 'Request blocked.' });
-    }
+    let host = null;
+    try { host = new URL(origin).host; } catch { /* not a URL */ }
+    if (host !== req.get('Host')) return res.status(403).json({ error: 'Request blocked.' });
   }
   next();
 }
 
-// AES-256-GCM for bank access tokens at rest.
-export function encrypt(plain) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', ENCRYPTION_KEY, iv);
-  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-  return [iv, cipher.getAuthTag(), data].map((b) => b.toString('base64')).join('.');
+// Sign-in attempts are counted in the database, because serverless instances share no memory.
+const WINDOW = "interval '15 minutes'";
+export async function tooManyAttempts(keys) {
+  const { rows } = await q(`SELECT MAX(n) AS worst FROM (SELECT COUNT(*) AS n FROM ${SCHEMA}.login_attempts WHERE key = ANY($1) AND at > now() - ${WINDOW} GROUP BY key) t`, [keys]);
+  return Number(rows[0].worst || 0) >= 10;
 }
-
-export function decrypt(packed) {
-  const [iv, tag, data] = packed.split('.').map((s) => Buffer.from(s, 'base64'));
-  const decipher = crypto.createDecipheriv('aes-256-gcm', ENCRYPTION_KEY, iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+export async function recordAttempt(keys) {
+  await q(`INSERT INTO ${SCHEMA}.login_attempts (key) SELECT unnest($1::text[])`, [keys]);
+  await q(`DELETE FROM ${SCHEMA}.login_attempts WHERE at < now() - interval '1 day'`);
 }

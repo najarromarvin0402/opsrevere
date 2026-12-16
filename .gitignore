@@ -1,4 +1,8 @@
 node_modules/
-data/
 .env
+.vercel/
 *.log
+# business data files never belong in the repo
+*tracker-data*.json
+seed/
+*.xlsx

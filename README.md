@@ -1,72 +1,63 @@
 # Revere Books
 
-Money in, money out and bank balances for Revere Massage & Wellness Centre.
+Cash flow for Revere Massage & Wellness Centre: bank balance, money in and out, pay periods,
+bills, creditors, fixed costs and a stakeholder report. Runs on Vercel with Supabase (Postgres).
 
-- **Overview**: what is in the bank, money in and out for the period, 12-month trend, where money went.
-- **Transactions**: every bank line, searchable, each with a category. Download as CSV.
-- **Automatic categories**: about 200 starting rules for a clinic (insurers, ICBC, card deposits, rent, payroll, utilities, software, taxes...). Change a category and choose "Always for ..." to teach it a new rule.
-- **Reports**: a stakeholder report for any month, quarter, year or custom dates. Print it or save it as a PDF.
-- **Bank feeds**: import the CSV file from RBC, TD, Scotiabank, BMO, CIBC (or any bank), or connect the bank through Plaid for automatic transactions and balances.
+## What is in it
+
+- **Overview**: money in the bank, unpaid and overdue bills, creditors, this pay period, trend.
+- **Transactions**: every bank line with a category; rules file new lines automatically.
+- **Pay periods**: clinic income, practitioner payouts, fixed costs due and what is left, per half-month.
+- **Bills & creditors**, **Fixed costs**: the same lists as the Cash Flow Tracker workbook, editable.
+- **Reports**: a stakeholder report for any period. Print it or save it as a PDF.
+- **Accounts & imports**: bank CSV import (RBC, TD, Scotiabank, BMO, CIBC layouts, or map the columns yourself).
 - **Team**: separate sign-ins for owner, bookkeeper and view-only people.
 
-## Try it on this computer
+Not in this version yet: the automatic bank connection (Plaid).
 
-1. Install Node.js 22 or newer (LTS) from https://nodejs.org
-2. Double-click **Start Revere Books.bat** (or run `npm install` then `npm start` in this folder).
-3. Open http://localhost:3000 and create the owner account.
-4. Accounts & banks -> Add an account -> Import bank file.
+## Deploy on Vercel with Supabase
 
-Data is stored in the `data` folder (`revere.db`). Back that folder up; it is the books.
+1. **Supabase**: open your project, click **Connect**, choose **Transaction pooler**, and copy the URI
+   (it uses port 6543). Put your database password in place of `[YOUR-PASSWORD]`.
+2. **Vercel**: Add New > Project > import this GitHub repository. Leave the build settings as they are.
+3. In the Vercel project, open Settings > Environment Variables and add:
+   - `DATABASE_URL` = the Supabase URI from step 1
+   - `SETUP_CODE` = a phrase you make up
+4. Deploy (or Redeploy, if it already deployed before you added the variables).
+5. Open the site, create the owner account with your setup code, then use
+   **Accounts & imports > Load a data file** to load your tracker data file.
 
-## Put it online
+After that, every push to `main` deploys automatically.
 
-The app is one Node.js process plus a database file, so it runs on any host that offers a
-Node or Docker service **with a persistent disk** (Render, Railway, Fly.io, a small VPS...).
+The app creates its own tables on first use, in a schema named `revere_books`. That schema is not
+exposed through Supabase's public Data API, and row level security is switched on for every table.
 
-1. Create the service from this folder (a `Dockerfile` is included). Start command without Docker: `npm start`.
-2. Attach a persistent disk and set `DATA_DIR` to its path (the Dockerfile uses `/data`).
-3. Set the settings from `.env.example` as environment variables: at least `NODE_ENV=production`,
-   `SETUP_CODE` and `ENCRYPTION_KEY`.
-4. Point a name such as `books.reverewellness.ca` at it, with HTTPS on (hosts do this for you).
-5. Open the site and create the owner account using your `SETUP_CODE`. Add everyone else under Team.
+## Run it on your own computer
 
-Keep `ENCRYPTION_KEY` safe and unchanged: without it, stored bank connections cannot be read and banks must be reconnected.
+Needs Node.js 20 or newer and a Postgres database (your Supabase one works).
 
-## Turn on the automatic bank feed (Plaid)
+    npm install
+    copy .env.example .env      (then fill it in)
+    node --env-file=.env index.js
 
-1. Create an account at https://dashboard.plaid.com and get your keys. The Sandbox keys work
-   immediately with test banks. For real banks apply for the free Trial plan (or Production access).
-2. Set `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` (`sandbox` or `production`).
-3. For real banks, also set `PLAID_REDIRECT_URI=https://your-address/bank-return` and add the same
-   address under Allowed redirect URIs in the Plaid dashboard. This needs the app to be online with HTTPS.
-4. Restart. In Accounts & banks, choose **Connect a bank**.
-
-New transactions are pulled every 6 hours and whenever someone presses **Sync now**.
-Feed each account one way only: bank connection *or* file import.
+Open http://localhost:3000
 
 ## How the numbers work
 
 - Amounts are cash as it cleared the bank, GST included.
-- Categories marked "Not income or expense" (transfers between your accounts, card payments, owner
-  draws) are left out of money in / money out, but still move the bank balance.
-- A file-fed account's balance is the balance you stated (or the bank file's running balance) plus
-  later transactions. Correct it any time with Edit -> "Balance right now".
-- A connected account shows the balance the bank reports.
+- Categories counted as "Owner, loan and transfer money" move the bank balance but are not clinic
+  income or costs. Loan payments, owner pay and credit card payments count as money out.
+- A category's group drives the pay period figures: "Practitioner payouts" is what counts as paid to practitioners.
+- Fixed costs due is the plan from the Fixed costs page, not what actually left the bank.
+- Accounts marked "Track separately" (such as a credit card whose payments already show in the bank)
+  are left out of the bank totals.
 
-## Security notes
+## How it is built
 
-- Passwords are stored hashed (scrypt); bank access tokens are encrypted (AES-256-GCM).
-  The app never sees or stores your online-banking password; Plaid handles the bank sign-in.
-- Sign-in attempts are rate limited; sessions last 14 days.
-- Online, always use HTTPS and set `NODE_ENV=production`.
+- `public/index.html`: the whole interface in one file. The same file also runs as a page inside
+  Claude, where it saves to Claude's storage instead of this server.
+- `server/app.js`: sign-in, team, and the API that stores the books as JSON records.
+- `server/db.js`: Postgres connection and tables. `server/auth.js`: passwords (scrypt), sessions, sign-in limits.
+- `index.js`: entry point Vercel loads; run directly it also serves the page locally.
 
-## For developers
-
-`server/` Express 5 + built-in `node:sqlite`; `public/` plain HTML/CSS/JS, no build step.
-`npm test` runs the bank-file parser tests. Plaid uses the SDK's `plaid/legacy` client.
-
-## Claude test page
-
-`claude-test-page/index.html` is the single-file test version published as a Claude page.
-It has the cash flow tracker tabs (pay periods, bills, creditors, fixed costs) and stores
-its data in Claude, so it only runs there. It contains no business data.
+Do not commit business data. Data files and spreadsheets are listed in `.gitignore`.
