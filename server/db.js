@@ -11,7 +11,7 @@ function readConnection(value) {
   if (!m) throw Object.assign(new Error('The database is not connected. DATABASE_URL should be the whole line from Supabase, starting with postgresql://'), { status: 503 });
   let [, user, password = '', host, port, database] = m;
   if (/^\[.*\]$/.test(password)) password = password.slice(1, -1); // brackets left around the password
-  if (password === 'YOUR-PASSWORD') throw Object.assign(new Error('The database is not connected. DATABASE_URL still says [YOUR-PASSWORD]. Replace that with your Supabase database password.'), { status: 503 });
+  if (/^YOUR-.*PASSWORD$/i.test(password)) throw Object.assign(new Error(`The database is not connected. DATABASE_URL still says [${password}]. Replace that piece, brackets included, with your Supabase database password.`), { status: 503 });
   if (/^db\.[a-z0-9]+\.supabase\.co$/i.test(host)) throw Object.assign(new Error('The database is not connected. DATABASE_URL is Supabase’s “Direct connection” line, which Vercel cannot reach. In Supabase’s Connect window choose “Transaction pooler” instead: its address contains pooler.supabase.com and ends in :6543/postgres.'), { status: 503 });
   try { password = decodeURIComponent(password); } catch { /* use it as typed */ }
   return { user, password, host, port: Number(port || 5432), database: database || 'postgres' };
@@ -90,7 +90,7 @@ function explain(err) {
   if (err.status) return err;
   const text = `${err.code || ''} ${err.message || ''}`;
   let why = null;
-  if (/28P01|password authentication failed/i.test(text)) why = 'Supabase rejected the password in DATABASE_URL. Check that [YOUR-PASSWORD] was replaced with your database password, with no brackets left.';
+  if (/28P01|password authentication failed/i.test(text)) why = 'Supabase rejected the password in DATABASE_URL. Check the password in the line is your Supabase database password, with no brackets around it. You can reset it in Supabase under Database settings.';
   else if (/ENOTFOUND|EAI_AGAIN|Invalid URL/i.test(text)) why = 'The address in DATABASE_URL could not be found. Copy the Transaction pooler line from Supabase again.';
   else if (/Tenant or user not found/i.test(text)) why = 'Supabase did not recognise the project in DATABASE_URL. Copy the Transaction pooler line from Supabase again.';
   else if (/timeout|ETIMEDOUT|ECONNREFUSED|ECONNRESET|terminated/i.test(text)) why = 'The database did not answer. Use the Transaction pooler line from Supabase (port 6543) for DATABASE_URL, and check the Supabase project is not paused.';
