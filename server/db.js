@@ -4,15 +4,27 @@ import pg from 'pg';
 const raw = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 let pool = null;
 
+// Reads the connection string by hand, so a password containing characters such as @ # / ? still works,
+// and the common copy mistakes can be named.
+function readConnection(value) {
+  const m = String(value).trim().replace(/^["']|["']$/g, '').match(/^postgres(?:ql)?:\/\/([^:\/@]+)(?::(.*))?@([^@\/:?]+)(?::(\d+))?(?:\/([^?]*))?(?:\?.*)?$/s);
+  if (!m) throw Object.assign(new Error('The database is not connected. DATABASE_URL should be the whole line from Supabase, starting with postgresql://'), { status: 503 });
+  let [, user, password = '', host, port, database] = m;
+  if (/^\[.*\]$/.test(password)) password = password.slice(1, -1); // brackets left around the password
+  if (password === 'YOUR-PASSWORD') throw Object.assign(new Error('The database is not connected. DATABASE_URL still says [YOUR-PASSWORD]. Replace that with your Supabase database password.'), { status: 503 });
+  if (/^db\.[a-z0-9]+\.supabase\.co$/i.test(host)) throw Object.assign(new Error('The database is not connected. DATABASE_URL is Supabase’s “Direct connection” line, which Vercel cannot reach. In Supabase’s Connect window choose “Transaction pooler” instead: its address contains pooler.supabase.com and ends in :6543/postgres.'), { status: 503 });
+  try { password = decodeURIComponent(password); } catch { /* use it as typed */ }
+  return { user, password, host, port: Number(port || 5432), database: database || 'postgres' };
+}
+
 function makePool() {
   if (!raw) throw Object.assign(new Error('The database is not connected yet. Set DATABASE_URL to your Supabase connection string.'), { status: 503 });
-  const url = new URL(raw);
-  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-  url.search = ''; // ssl is set below, not by ?sslmode= in the string
+  const conn = readConnection(raw);
+  const local = ['localhost', '127.0.0.1'].includes(conn.host);
   // Always encrypted. With DATABASE_CA_CERT (Supabase's CA certificate) the server's identity is checked too.
   const ca = process.env.DATABASE_CA_CERT;
   const ssl = local ? false : ca ? { ca: ca.replace(/\\n/g, '\n'), rejectUnauthorized: true } : { rejectUnauthorized: false };
-  const p = new pg.Pool({ connectionString: url.toString(), ssl, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
+  const p = new pg.Pool({ ...conn, ssl, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
   p.on('error', (err) => console.error('Database connection dropped:', err.message));
   return p;
 }
