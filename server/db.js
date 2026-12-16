@@ -73,10 +73,29 @@ async function init() {
   }
 }
 
+// Turns a failed connection into a message that says what to fix, without exposing the connection string.
+function explain(err) {
+  if (err.status) return err;
+  const text = `${err.code || ''} ${err.message || ''}`;
+  let why = null;
+  if (/28P01|password authentication failed/i.test(text)) why = 'Supabase rejected the password in DATABASE_URL. Check that [YOUR-PASSWORD] was replaced with your database password, with no brackets left.';
+  else if (/ENOTFOUND|EAI_AGAIN|Invalid URL/i.test(text)) why = 'The address in DATABASE_URL could not be found. Copy the Transaction pooler line from Supabase again.';
+  else if (/Tenant or user not found/i.test(text)) why = 'Supabase did not recognise the project in DATABASE_URL. Copy the Transaction pooler line from Supabase again.';
+  else if (/timeout|ETIMEDOUT|ECONNREFUSED|ECONNRESET|terminated/i.test(text)) why = 'The database did not answer. Use the Transaction pooler line from Supabase (port 6543) for DATABASE_URL, and check the Supabase project is not paused.';
+  else if (/permission denied/i.test(text)) why = 'The database user in DATABASE_URL is not allowed to create the app’s tables.';
+  if (!why) return err;
+  console.error('Database:', err.code || '', err.message);
+  return Object.assign(new Error(`The database is not connected. ${why}`), { status: 503 });
+}
+
 export async function q(text, params) {
-  if (!ready) ready = init().catch((err) => { ready = null; throw err; });
-  await ready;
-  return pool.query(text, params);
+  try {
+    if (!ready) ready = init().catch((err) => { ready = null; throw err; });
+    await ready;
+    return await pool.query(text, params);
+  } catch (err) {
+    throw explain(err);
+  }
 }
 
 export async function tx(fn) {
