@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revere Books (test version)</title>
+<meta name="claude:search" content="Revere Books is a cash flow tracker for a massage and wellness clinic. People record and categorize bank transactions, import bank CSV files, and follow pay periods, bills, fixed costs and creditors, with a printable-style stakeholder report. It looks like a bookkeeping dashboard with a dark green side menu, a large bank balance and tables. Also known as a cash flow dashboard, money in and money out tracker, or small business books.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+:root{--mist:#f1f5f3;--paper:#fff;--pine:#14312b;--pine-2:#1d4038;--ink:#17231f;--muted:#5d6f69;--line:#d9e2de;--row:#e8eeeb;--euc:#9fd3bf;--in:#1b7a5a;--in-soft:#dff0e9;--out:#a13a59;--out-soft:#f6e3e9;--brass:#8a6412;--brass-soft:#f7edd3;--field:#fff;--field-line:#bccac5;--display:'Bricolage Grotesque','Instrument Sans',system-ui,sans-serif;--body:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+@media (prefers-color-scheme:dark){:root{--mist:#0e1a17;--paper:#15241f;--ink:#e7efec;--muted:#9bb0a9;--line:#2a3d37;--row:#21332d;--in:#5fc9a2;--in-soft:#17382d;--out:#e58aa5;--out-soft:#3d1f29;--brass:#e3c06a;--brass-soft:#3a2f12;--field:#0f1d19;--field-line:#3a5048;--pine:#0b211c;--pine-2:#173a32}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mist);color:var(--ink);font:15px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:-.01em;margin:0;line-height:1.15}
+h1{font-size:30px}h2{font-size:19px}p{margin:0}a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.in{color:var(--in)}.out{color:var(--out)}.muted{color:var(--muted)}.small{font-size:13px}
+:focus-visible{outline:2px solid var(--euc);outline-offset:2px;border-radius:4px}
+.shell{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+.rail{background:var(--pine);color:#e6efeb;padding:26px 16px 18px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{padding:0 10px}.brand strong{font-family:var(--display);font-size:22px;font-weight:600;display:block;color:#fff}.brand span{font-size:13px;color:var(--euc)}
+.rail nav{display:flex;flex-direction:column;gap:2px}
+.rail nav a{color:#cfe0da;text-decoration:none;padding:8px 10px;border-radius:8px;font-weight:500}
+.rail nav a:hover{background:var(--pine-2);color:#fff}.rail nav a[aria-current=page]{background:var(--euc);color:#14312b}
+.rail .foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid #2c5048;font-size:12.5px;color:#a9c5bc}
+main{padding:32px 38px 80px;max-width:1240px;width:100%}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:24px}.head p{color:var(--muted);margin-top:6px;max-width:64ch}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,.btn{font:500 14px/1 var(--body);padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--muted)}button.primary{background:#14312b;border-color:#14312b;color:#fff}
+@media (prefers-color-scheme:dark){button.primary{background:var(--euc);border-color:var(--euc);color:#0b211c}}
+button.danger{color:var(--out)}button.link{border:0;background:none;padding:0;color:inherit;text-decoration:underline;font-size:inherit}button:disabled{opacity:.55;cursor:default}
+input,select,textarea{font:15px/1.3 var(--body);padding:9px 10px;border:1px solid var(--field-line);border-radius:8px;background:var(--field);color:var(--ink);width:100%;min-width:0}
+textarea{min-height:60px;resize:vertical}label{display:block;font-size:13px;font-weight:600}label>input,label>select,label>textarea{margin-top:5px;font-weight:400}
+label.check{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px}label.check input{width:auto;margin:3px 0 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;background:var(--paper);padding:3px;gap:2px;flex-wrap:wrap}.seg button{border:0;padding:7px 11px;background:none;border-radius:6px;color:var(--muted)}.seg button[aria-pressed=true]{background:#14312b;color:#fff}
+.form{display:grid;gap:14px}.form .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hint{display:block;font-size:13px;color:var(--muted);font-weight:400;margin-top:4px}.error{color:var(--out);font-size:14px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px 24px}.panel>h2{margin-bottom:4px}.panel>h2+p{color:var(--muted);font-size:14px;margin-bottom:14px}
+.grid{display:grid;gap:20px}.two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}.gap{margin-bottom:20px}
+.notice{background:var(--brass-soft);color:var(--brass);border-radius:10px;padding:12px 16px;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:20px}.notice a,.notice button.link{font-weight:600}
+.empty{text-align:center;padding:42px 20px;color:var(--muted)}.empty h2{color:var(--ink);margin-bottom:8px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--mist);color:var(--muted);white-space:nowrap}.tag.warn{background:var(--brass-soft);color:var(--brass)}.tag.bad{background:var(--out-soft);color:var(--out)}.tag.good{background:var(--in-soft);color:var(--in)}
+.standing{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);background:#14312b;color:#e6efeb;border-radius:16px;overflow:hidden;margin-bottom:20px}
+.standing .total{padding:28px 30px 0;display:flex;flex-direction:column;min-height:230px}.standing .total p{color:#9fd3bf;font-weight:500}
+.standing .figure{font:600 clamp(40px,5.4vw,64px)/1 var(--display);letter-spacing:-.03em;color:#fff;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.standing svg.balance{display:block;width:calc(100% + 60px);height:110px;margin:auto -30px 0}
+.standing dl{margin:0;padding:22px 26px;background:#1d4038;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.standing dl div{display:flex;justify-content:space-between;gap:14px;align-items:baseline}.standing dt{color:#cfe0da}.standing dt small{display:block;color:#9dbab0;font-size:12px}.standing dd{margin:0;font:600 17px var(--display);color:#fff;font-variant-numeric:tabular-nums}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;background:var(--paper);margin:0 0 20px}
+.flow div{padding:16px 20px;border-left:1px solid var(--line)}.flow div:first-child{border-left:0}.flow dt{font-size:14px;color:var(--muted)}.flow dd{margin:2px 0 0;font:600 24px/1.2 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}.flow small{font-size:12.5px;color:var(--muted)}
+svg.tide{width:100%;height:auto;display:block}svg text{font-family:var(--body)}
+.bars{display:grid;gap:10px}.bars .bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;font-size:14px}.bars .bar i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--out);display:block;min-width:2px}.bars.income .bar i{background:var(--in)}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:13px;font-weight:600;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--row);vertical-align:middle}tr:last-child td{border-bottom:0}td.amount,th.amount{text-align:right}td.amount{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .sub{display:block;font-size:12.5px;color:var(--muted)}td select{padding:6px 8px;font-size:14px;max-width:230px}td select.unset{border-color:var(--brass)}
+tr.sum td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}tr.now td{background:var(--in-soft)}
+.tablewrap{overflow-x:auto;margin:0 -24px;padding:0 14px}
+.filters{display:grid;grid-template-columns:1.4fr 1fr 1fr .8fr .9fr .9fr;gap:10px;margin-bottom:14px}.totals{display:flex;gap:22px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-bottom:6px}.totals b{color:var(--ink);font-variant-numeric:tabular-nums}.more{text-align:center;padding-top:14px}
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 28px));color:var(--ink);background:var(--paper);box-shadow:0 24px 70px rgba(12,38,32,.4)}dialog.wide{width:min(820px,calc(100vw - 28px))}dialog::backdrop{background:rgba(8,22,19,.6)}
+dialog form{padding:26px 28px;display:grid;gap:16px}dialog h2{font-size:22px}dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap}dialog .foot .left{margin-right:auto}
+#toasts{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:grid;gap:8px;z-index:50;width:min(520px,calc(100vw - 24px))}
+.toast{background:#14312b;color:#fff;padding:12px 16px;border-radius:10px;display:flex;gap:14px;justify-content:space-between;align-items:center;box-shadow:0 10px 30px rgba(12,38,32,.3);border:1px solid #2c5048}.toast.bad{background:#7d2742}.toast button{background:none;border:1px solid #6f948a;color:#fff;padding:6px 10px;white-space:nowrap}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:50px 56px;max-width:880px}.sheet header{border-bottom:3px solid var(--ink);padding-bottom:18px;margin-bottom:26px}.sheet header h1{font-size:32px}.sheet header p{color:var(--muted);margin-top:6px}
+.sheet section{margin-bottom:30px}.sheet section h2{margin-bottom:10px}.sheet .lead{font-size:17px;line-height:1.55;max-width:66ch}.sheet .lead+.lead{margin-top:10px}.sheet td,.sheet th{padding:8px 6px}
+.sheet .share{display:inline-block;height:6px;border-radius:3px;background:var(--out);vertical-align:middle}.sheet .share.income{background:var(--in)}.sheet footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}.sheet footer p+p{margin-top:6px}
+.boot{padding:48px;color:var(--muted)}
+@media (max-width:900px){.shell{grid-template-columns:1fr}.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px}.rail nav{flex-direction:row;flex-wrap:wrap}.rail .foot{display:none}main{padding:22px 16px 60px}.two,.standing,.form .row{grid-template-columns:1fr}.flow{grid-template-columns:1fr 1fr}.flow div:nth-child(odd){border-left:0}.flow div:nth-child(n+3){border-top:1px solid var(--line)}.filters{grid-template-columns:1fr 1fr}.sheet{padding:26px 20px}td,th{padding:8px 6px}}
+</style>
+<div id="app"><p class="boot">Loading the books…</p></div>
+<div id="toasts" aria-live="polite"></div>
+<script>
+'use strict';
+// ================= helpers =================
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function build(ns, tag, attrs, children) {
+  const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.setAttribute('class', v);
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (!ns && k in el && !['list', 'form'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+}
+const h = (tag, attrs, ...kids) => build(null, tag, attrs, kids);
+const s = (tag, attrs, ...kids) => build(SVG_NS, tag, attrs, kids);
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+
+const cad = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+const cad0 = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
+const money = (c) => cad.format((c || 0) / 100).replace('-', '−');
+const moneyRound = (c) => cad0.format(Math.round((c || 0) / 100)).replace('-', '−');
+const signed = (c) => (c > 0 ? `+${money(c)}` : money(c));
+const dateFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const monthLongFmt = new Intl.DateTimeFormat('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const asDate = (iso) => new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+const fmtDate = (iso) => (iso ? dateFmt.format(asDate(iso)) : '');
+const isoOf = (d) => d.toISOString().slice(0, 10);
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+const shiftDate = (iso, days) => { const d = asDate(iso); d.setUTCDate(d.getUTCDate() + days); return isoOf(d); };
+const monthEnd = (ym) => { const [y, m] = ym.split('-').map(Number); return isoOf(new Date(Date.UTC(y, m, 0))); };
+const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return isoOf(new Date(Date.UTC(y, m - 1 + n, 1))).slice(0, 7); };
+const toCents = (v) => { const n = Math.round(Number(String(v).replace(/[$,\s]/g, '')) * 100); if (!Number.isFinite(n)) throw new Error('Enter a valid amount.'); return n; };
+const sum = (list, f) => list.reduce((t, x) => t + f(x), 0);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function toast(message, { bad = false, action, onAction } = {}) {
+  const el = h('div', { class: `toast${bad ? ' bad' : ''}`, role: bad ? 'alert' : 'status' }, h('span', {}, message));
+  if (action) el.append(h('button', { onclick: () => { el.remove(); onAction(); } }, action));
+  document.getElementById('toasts').append(el);
+  setTimeout(() => el.remove(), action ? 9000 : 4500);
+}
+const friendly = (err) => {
+  const code = err && err.code;
+  if (code === 'invalid_argument') return 'That could not be saved. Your access to this page may be view-only.';
+  if (code === 'quota_exceeded') return 'The page’s storage is full. Remove an old import, then try again.';
+  if (code === 'resource_exhausted') return 'Too many changes at once. Wait a moment and try again.';
+  if (code === 'revoked' || code === 'not_granted' || code === 'unavailable') return 'The saved data cannot be reached right now. Try again shortly.';
+  return (err && err.message) || 'Something went wrong. Try again.';
+};
+const guard = (fn) => async (...args) => { try { return await fn(...args); } catch (err) { toast(friendly(err), { bad: true }); } };
+
+function openDialog({ title, body, submit, onSubmit, wide = false, extra = [], danger = false }) {
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submitBtn = submit ? h('button', { class: danger ? 'danger' : 'primary', type: 'submit' }, submit) : null;
+  const dlg = h('dialog', { class: wide ? 'wide' : '' },
+    h('form', { method: 'dialog', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!onSubmit) return dlg.close();
+      error.textContent = ''; submitBtn.disabled = true;
+      try { if ((await onSubmit(new FormData(e.target), dlg)) !== false) dlg.close(); }
+      catch (err) { error.textContent = friendly(err); }
+      finally { submitBtn.disabled = false; }
+    } }, h('h2', {}, title), body, error,
+      h('div', { class: 'foot' }, extra, h('button', { type: 'button', onclick: () => dlg.close() }, submit ? 'Cancel' : 'Close'), submitBtn)));
+  dlg.addEventListener('close', () => { dlg.remove(); flushRender(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+// The page cannot use the browser's own confirm box, so it asks in a dialog.
+const confirmDialog = (title, message, action) => new Promise((resolve) => {
+  let done = false;
+  const dlg = openDialog({ title, body: h('p', {}, message), submit: action, danger: true, onSubmit: () => { done = true; resolve(true); } });
+  dlg.addEventListener('close', () => { if (!done) resolve(false); });
+});
+const field = (label, input, hint) => h('label', {}, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
+
+// ================= saved data =================
+const S = { v: 0, ready: new Set(), accounts: [], categories: [], rules: [], baseRules: [], batches: [], tx: [], edits: new Map(), bills: [], fixed: [], creditors: [], settings: {} };
+const COLLECTIONS = ['accounts', 'categories', 'rules', 'batches', 'tx', 'edits', 'bills', 'fixed', 'creditors', 'config'];
+let db = null, downloads = null, canWrite = true, stale = false, dead = false;
+
+function onData(name, snap) {
+  const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (name === 'edits') S.edits = new Map(rows.map((r) => [r.id, r]));
+  else if (name === 'config') { S.baseRules = (rows.find((r) => r.id === 'base-rules') || {}).list || []; S.settings = rows.find((r) => r.id === 'settings') || {}; }
+  else S[name] = rows;
+  if (!snap.metadata.fromCache) S.ready.add(name);
+  S.v++;
+  scheduleRender();
+}
+
+// Whole-word match so "cra" does not fire on "crafts".
+const ruleTest = (pattern) => new RegExp(`(^|[^a-z0-9])${String(pattern).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`);
+let derived = { v: -1 };
+function D() {
+  if (derived.v === S.v) return derived;
+  const cats = new Map(S.categories.map((c) => [c.id, c]));
+  const accts = new Map(S.accounts.map((a) => [a.id, a]));
+  const prep = (list, key) => list.filter((r) => cats.has(r[key.c]) && !cats.get(r[key.c]).archived).map((r) => ({ dir: r[key.d] || 'any', cat: r[key.c], len: String(r[key.p]).length, test: ruleTest(r[key.p]) })).sort((a, b) => b.len - a.len || (a.dir === 'any') - (b.dir === 'any'));
+  // Rules people added here come first, then the starting rules.
+  const rules = [...prep(S.rules, { p: 'pattern', d: 'direction', c: 'category' }), ...prep(S.baseRules, { p: 'p', d: 'd', c: 'c' })];
+  const categorize = (text, amount) => { const t = String(text).toLowerCase(), dir = amount >= 0 ? 'in' : 'out'; for (const r of rules) if ((r.dir === 'any' || r.dir === dir) && r.test.test(t)) return r.cat; return null; };
+  const rows = [];
+  const add = (id, manual, accountId, raw, source, edit) => {
+    const a = accts.get(accountId);
+    if (!a || (edit && edit.del)) return;
+    let cat = edit && edit.c !== undefined ? edit.c : raw.c, auto = false;
+    if (cat === 'none') cat = null;
+    else if (!cat || !cats.has(cat)) { cat = categorize(raw.p, raw.a); auto = Boolean(cat); }
+    const c = cat ? cats.get(cat) : null;
+    rows.push({ id, manual, account_id: accountId, account: a.name, separate: Boolean(a.separate) || Boolean(a.archived), date: raw.d, description: raw.p || '(no description)', amount_cents: raw.a, category_id: cat, category: c ? c.name : null, kind: c ? c.kind : null, grp: c ? c.grp || '' : '', notes: edit && edit.n !== undefined ? edit.n : raw.n || '', source, auto });
+  };
+  for (const b of S.batches) (b.rows || []).forEach((r, i) => { const id = `${b.id}.${i}`; add(id, false, b.account, r, b.source || 'csv', S.edits.get(id)); });
+  for (const t of S.tx) add(t.id, true, t.account, t, 'manual', null);
+  rows.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : x.id < y.id ? 1 : -1));
+  const totals = new Map();
+  for (const r of rows) totals.set(r.account_id, (totals.get(r.account_id) || 0) + r.amount_cents);
+  const accounts = S.accounts.map((a) => {
+    const mine = rows.filter((r) => r.account_id === a.id);
+    return { ...a, balance_cents: (a.opening_cents || 0) + (totals.get(a.id) || 0), tx_count: mine.length, last_date: mine.length ? mine[0].date : null };
+  }).sort((x, y) => Boolean(x.archived) - Boolean(y.archived) || Boolean(x.separate) - Boolean(y.separate) || x.name.localeCompare(y.name));
+  derived = { v: S.v, rows, books: rows.filter((r) => !r.separate), accounts, cats, categorize };
+  return derived;
+}
+const bankAccounts = () => D().accounts.filter((a) => !a.separate && !a.archived);
+const bankTotal = () => sum(bankAccounts(), (a) => a.balance_cents);
+const balanceAt = (date) => bankTotal() - sum(D().books.filter((r) => r.date > date), (r) => r.amount_cents);
+const isOperating = (r) => r.kind !== 'transfer';
+
+// ---- pay periods and fixed costs ----
+function periodOf(iso) {
+  const ym = iso.slice(0, 7), first = Number(iso.slice(8, 10)) <= 15;
+  const start = `${ym}-${first ? '01' : '16'}`, end = first ? `${ym}-15` : monthEnd(ym);
+  return { start, end, label: `${dayFmt.format(asDate(start))} – ${fmtDate(end)}` };
+}
+const nextPeriod = (p) => periodOf(shiftDate(p.end, 1));
+const prevPeriod = (p) => periodOf(shiftDate(p.start, -1));
+const FREQ = { 'Weekly': 52 / 12, 'Every 2 weeks': 26 / 12, 'Twice a month': 2, 'Monthly': 1, 'Quarterly': 1 / 3, 'Yearly': 1 / 12, 'One-time': null };
+const perMonth = (f) => (f.frequency === 'One-time' ? f.amount_cents : f.amount_cents * (FREQ[f.frequency] || 1));
+function fixedDue(f, start, end, half) {
+  if (f.frequency === 'One-time') return f.starts && f.starts >= start && f.starts <= end ? f.amount_cents : 0;
+  const active = (f.starts || '0000') <= end && (f.ends || '9999') >= start;
+  return active ? perMonth(f) / (half ? 2 : 1) : 0;
+}
+const fixedForPeriod = (p) => Math.round(sum(S.fixed, (f) => fixedDue(f, p.start, p.end, true)));
+const fixedForMonth = (ym) => Math.round(sum(S.fixed, (f) => fixedDue(f, `${ym}-01`, monthEnd(ym), false)));
+function periodStats(p) {
+  const rows = D().books.filter((r) => r.date >= p.start && r.date <= p.end);
+  const clinic = sum(rows.filter((r) => r.kind === 'income' && r.amount_cents > 0), (r) => r.amount_cents);
+  const pract = -sum(rows.filter((r) => r.grp === 'Practitioner payouts'), (r) => r.amount_cents);
+  const fixed = fixedForPeriod(p);
+  const t = todayIso();
+  return { ...p, count: rows.length, clinic, pract, fixed, left: clinic - pract - fixed,
+    owner_in: sum(rows.filter((r) => r.kind === 'transfer' && r.amount_cents > 0), (r) => r.amount_cents),
+    money_in: sum(rows.filter((r) => isOperating(r) && r.amount_cents > 0), (r) => r.amount_cents),
+    money_out: -sum(rows.filter((r) => isOperating(r) && r.amount_cents < 0), (r) => r.amount_cents),
+    balance: p.start > t ? null : balanceAt(p.end < t ? p.end : t), current: p.start <= t && p.end >= t, future: p.start > t };
+}
+function periodList(ahead = 2) {
+  const books = D().books, t = todayIso();
+  let p = periodOf(books.length ? books[books.length - 1].date : t);
+  const last = periodOf(t);
+  let stop = last; for (let i = 0; i < ahead; i++) stop = nextPeriod(stop);
+  const list = [];
+  for (let n = 0; p.start <= stop.start && n < 60; n++, p = nextPeriod(p)) list.push(periodStats(p));
+  return list;
+}
+const billStatus = (b) => { const t = todayIso(); if (b.paid) return ['Paid', 'good']; if (!b.due) return ['Unpaid', '']; if (b.due < t) return ['Overdue', 'bad']; if (b.due <= shiftDate(t, 7)) return ['Due this week', 'warn']; return ['Not due yet', '']; };
+
+// ================= bank file reading =================
+function parseCsv(text) {
+  const clean = String(text).replace(/^﻿/, '');
+  const head = clean.slice(0, 4000);
+  const delim = [',', ';', '\t'].map((d) => [d, head.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (quoted) { if (ch === '"') { if (clean[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += ch; }
+    else if (ch === '"' && cell.trim() === '') { quoted = true; cell = ''; }
+    else if (ch === delim) { row.push(cell.trim()); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && clean[i + 1] === '\n') i++; row.push(cell.trim()); cell = ''; if (row.some((c) => c !== '')) rows.push(row); row = []; }
+    else cell += ch;
+  }
+  row.push(cell.trim()); if (row.some((c) => c !== '')) rows.push(row);
+  return rows;
+}
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function parseDate(raw, order = 'mdy') {
+  const t = String(raw == null ? '' : raw).trim(); let m;
+  const out = (y, mo, d) => { y = Number(y); mo = Number(mo); d = Number(d); if (y < 100) y += 2000; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 1990 && y <= 2100)) return null; const dt = new Date(Date.UTC(y, mo - 1, d)); return dt.getUTCDate() === d ? isoOf(dt) : null; };
+  if ((m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return out(m[1], m[2], m[3]);
+  if ((m = t.match(/^(\d{4})(\d{2})(\d{2})$/))) return out(m[1], m[2], m[3]);
+  if ((m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) return order === 'dmy' ? out(m[3], m[2], m[1]) : out(m[3], m[1], m[2]);
+  if ((m = t.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*\.?[-\s,]+(\d{2,4})$/)) && MONTHS[m[2].toLowerCase()]) return out(m[3], MONTHS[m[2].toLowerCase()], m[1]);
+  if ((m = t.match(/^([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/)) && MONTHS[m[1].toLowerCase()]) return out(m[3], MONTHS[m[1].toLowerCase()], m[2]);
+  return null;
+}
+function parseAmount(raw) {
+  let t = String(raw == null ? '' : raw).trim(); if (!t) return null; let neg = false;
+  if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1); }
+  if (/-$/.test(t)) { neg = true; t = t.slice(0, -1); }
+  if (/\bDR$/i.test(t)) { neg = true; t = t.replace(/\s*DR$/i, ''); }
+  t = t.replace(/\s*CR$/i, '').replace(/[$,\s]|CAD|USD/gi, '');
+  if (t.startsWith('-')) { neg = !neg; t = t.slice(1); }
+  if (t.startsWith('+')) t = t.slice(1);
+  if (!/^\d*\.?\d+$/.test(t)) return null;
+  const c = Math.round(parseFloat(t) * 100); return neg ? -c : c;
+}
+const looksLikeDate = (v) => parseDate(v, 'mdy') !== null || parseDate(v, 'dmy') !== null;
+const share = (rows, col, test) => { const filled = rows.map((r) => r[col]).filter((v) => String(v == null ? '' : v).trim() !== ''); return filled.length ? filled.filter(test).length / filled.length : 0; };
+function detectFile(text) {
+  const all = parseCsv(text);
+  if (!all.length) throw new Error('That file has no rows.');
+  let hi = -1;
+  for (let i = 0; i < Math.min(all.length, 8); i++) { const r = all[i]; if (r.length >= 2 && r.some((c) => /date/i.test(c)) && !r.some(looksLikeDate)) { hi = i; break; } }
+  const header = hi >= 0 ? all[hi] : null;
+  let body = all.slice(hi + 1).filter((r) => r.length >= 2 && r.some(looksLikeDate));
+  if (!body.length) throw new Error('No dated rows found. Is this a transaction export?');
+  const width = Math.max(...body.map((r) => r.length), header ? header.length : 0);
+  body = body.map((r) => Array.from({ length: width }, (_, i) => (r[i] == null ? '' : r[i])));
+  const mapping = { date: null, description: [], amount: null, debit: null, credit: null, balance: null };
+  let format = 'Columns worked out from the file';
+  if (header) {
+    const find = (re) => header.findIndex((x) => re.test(x));
+    mapping.date = find(/^(transaction date|date posted|posting date|posted date|date)$/i); if (mapping.date < 0) mapping.date = find(/date/i);
+    header.forEach((x, i) => { if (/desc|payee|memo|details|merchant|^name$/i.test(x)) mapping.description.push(i); });
+    const debit = find(/withdraw|debit|money out|paid out/i), credit = find(/deposit|^credit|money in|paid in/i), amount = find(/^cad\$?$|amount/i), balance = find(/balance/i);
+    if (amount >= 0) mapping.amount = amount; else if (debit >= 0 || credit >= 0) { mapping.debit = debit >= 0 ? debit : null; mapping.credit = credit >= 0 ? credit : null; }
+    if (balance >= 0) mapping.balance = balance;
+    const names = header.join('|').toLowerCase();
+    format = names.includes('description 1') && names.includes('cad$') ? 'RBC' : names.includes('first bank card') || names.includes('date posted') ? 'BMO' : names.includes('sub-description') ? 'Scotiabank' : 'File with column headings';
+  }
+  if (mapping.date === null || mapping.date < 0) { const i = Array.from({ length: width }, (_, k) => k).find((k) => share(body, k, looksLikeDate) > 0.9); mapping.date = i === undefined ? null : i; }
+  if (mapping.amount === null && mapping.debit === null && mapping.credit === null) {
+    const numeric = [], textual = [];
+    for (let i = 0; i < width; i++) { if (i === mapping.date || !body.some((r) => r[i] !== '')) continue; if (share(body, i, (v) => parseAmount(v) !== null) > 0.95) numeric.push(i); else if (share(body, i, (v) => /[A-Za-z]{2}/.test(v)) > 0.3) textual.push(i); }
+    mapping.description = textual;
+    if (numeric.length === 1) mapping.amount = numeric[0]; else if (numeric.length === 2) [mapping.debit, mapping.credit] = numeric; else if (numeric.length >= 3) [mapping.debit, mapping.credit, mapping.balance] = numeric;
+    if (!header) format = numeric.length >= 3 && width === 5 ? 'TD' : numeric.length === 2 ? 'CIBC' : numeric.length === 1 && mapping.amount === 1 ? 'Scotiabank' : format;
+  }
+  let dateOrder = 'mdy';
+  if (mapping.date !== null) for (const r of body) { const m = String(r[mapping.date]).match(/^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}$/); if (m && Number(m[1]) > 12) { dateOrder = 'dmy'; break; } if (m && Number(m[2]) > 12) break; }
+  return { format, mapping, dateOrder, body, columns: Array.from({ length: width }, (_, i) => ({ index: i, name: (header && header[i]) || `Column ${i + 1}`, sample: (body.find((r) => r[i] !== '') || [])[i] || '' })) };
+}
+function extractFile(text, options = {}) {
+  const found = detectFile(text);
+  const mapping = { ...found.mapping, ...(options.mapping || {}) }, dateOrder = options.dateOrder || found.dateOrder, flip = Boolean(options.flipSign);
+  if (mapping.date == null) throw new Error('Choose which column holds the date.');
+  if (mapping.amount == null && mapping.debit == null && mapping.credit == null) throw new Error('Choose which column holds the amount.');
+  const rows = []; let skipped = 0, firstSkipped = '';
+  for (const r of found.body) {
+    const date = parseDate(r[mapping.date], dateOrder); let c = null;
+    if (mapping.amount != null) c = parseAmount(r[mapping.amount]);
+    else { const de = mapping.debit != null ? parseAmount(r[mapping.debit]) : null, cr = mapping.credit != null ? parseAmount(r[mapping.credit]) : null; if (de !== null || cr !== null) c = Math.abs(cr || 0) - Math.abs(de || 0); }
+    if (!date || c === null) { skipped++; firstSkipped = firstSkipped || r.join(', '); continue; }
+    if (c === 0) continue;
+    if (flip) c = -c;
+    const p = (mapping.description || []).map((k) => String(r[k] || '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 200) || '(no description)';
+    rows.push({ d: date, a: c, p, balance: mapping.balance != null ? parseAmount(r[mapping.balance]) : null });
+  }
+  let closing = null; const wb = rows.filter((r) => r.balance !== null);
+  if (wb.length) { const first = wb[0], last = wb[wb.length - 1], newest = last.d >= first.d ? last : first; closing = { date: newest.d, balance_cents: flip ? -newest.balance : newest.balance }; }
+  return { format: found.format, columns: found.columns, mapping, dateOrder, rows, skipped, firstSkipped, closing };
+}
+// Same line twice on one day gets a running number, so real repeats are kept and re-imports are skipped.
+function withKeys(rows) { const seen = new Map(); return rows.map((r) => { const base = `${r.d}|${r.a}|${String(r.p).toLowerCase()}`; const n = (seen.get(base) || 0) + 1; seen.set(base, n); return { ...r, key: `${base}|${n}` }; }); }
+
+// ================= shell =================
+const app = document.getElementById('app');
+const ROUTES = [['overview', 'Overview'], ['transactions', 'Transactions'], ['pay-periods', 'Pay periods'], ['bills', 'Bills & creditors'], ['fixed-costs', 'Fixed costs'], ['reports', 'Reports'], ['accounts', 'Accounts & imports'], ['categories', 'Categories & rules']];
+const views = {};
+let main = null, renderQueued = false, renderPending = false;
+function renderShell() {
+  main = h('main', {});
+  put(app, h('div', { class: 'shell' },
+    h('div', { class: 'rail' },
+      h('div', { class: 'brand' }, h('strong', {}, 'Revere Books'), h('span', {}, S.settings.business || 'Revere Massage & Wellness Centre')),
+      h('nav', { 'aria-label': 'Sections' }, ROUTES.map(([id, label]) => h('a', { href: `#${id}`, 'data-route': id }, label))),
+      h('div', { class: 'foot' }, 'Test version. Everyone you share this page with sees the same numbers.')),
+    main));
+}
+const currentRoute = () => { const id = location.hash.replace(/^#/, ''); return ROUTES.some((r) => r[0] === id) ? id : 'overview'; };
+function render() {
+  renderPending = false;
+  if (!main) renderShell();
+  const id = currentRoute();
+  document.querySelectorAll('.rail nav a').forEach((a) => (a.dataset.route === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const y = window.scrollY;
+  try { views[id](); } catch (err) { console.error(err); put(main, h('div', { class: 'panel empty' }, h('h2', {}, 'This page could not be shown'), h('p', {}, String(err.message || err)))); }
+  window.scrollTo(0, y);
+}
+// Saved data can change while someone is typing: wait until they are done before redrawing.
+const busy = () => document.querySelector('dialog[open]') || (main && main.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName));
+function scheduleRender() {
+  if (renderQueued) return; renderQueued = true;
+  setTimeout(() => { renderQueued = false; if (busy()) renderPending = true; else render(); }, 60);
+}
+function flushRender() { if (renderPending && !document.querySelector('dialog[open]')) render(); }
+document.addEventListener('focusout', () => setTimeout(() => { if (renderPending && !busy()) render(); }, 80));
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+const head = (title, sub, ...actions) => h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), sub ? h('p', {}, sub) : null), h('div', { class: 'actions' }, actions));
+const writeOnly = (el) => (canWrite ? el : null);
+const statusNote = () => [
+  dead ? h('div', { class: 'notice' }, h('span', {}, 'The saved data cannot be reached, so nothing here can be changed right now. Reopen the page to try again.')) : null,
+  !dead && stale ? h('div', { class: 'notice' }, h('span', {}, 'Still fetching the latest saved data. What you see may be out of date.')) : null,
+  !canWrite ? h('div', { class: 'notice' }, h('span', {}, 'You have view-only access to this page, so you can look but not change anything.')) : null,
+];
+
+function categoryOptions(selected, blank = 'Uncategorized') {
+  const groups = [['income', 'Money in from the clinic'], ['expense', 'Money out'], ['transfer', 'Owner, loan and transfer money']];
+  return [h('option', { value: '', selected: !selected }, blank), groups.map(([kind, label]) => h('optgroup', { label }, S.categories.filter((c) => c.kind === kind && (!c.archived || c.id === selected)).sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id, selected: c.id === selected }, c.name))))];
+}
+const accountOptions = (selected, list) => (list || D().accounts.filter((a) => !a.archived)).map((a) => h('option', { value: a.id, selected: a.id === selected }, a.name));
+
+// ---- periods for pickers ----
+function ranges() {
+  const t = todayIso(), ym = t.slice(0, 7), cur = periodOf(t), prev = prevPeriod(cur), lm = shiftMonth(ym, -1);
+  return { 'This pay period': [cur.start, t], 'Last pay period': [prev.start, prev.end], 'This month': [`${ym}-01`, t], 'Last month': [`${lm}-01`, monthEnd(lm)], 'Year to date': [`${ym.slice(0, 4)}-01-01`, t] };
+}
+const rangePicker = (current, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Period' }, Object.keys(ranges()).map((n) => h('button', { type: 'button', 'aria-pressed': String(n === current), onclick: () => onPick(n) }, n)));
+
+// ================= overview =================
+let overviewRange = 'This month';
+views.overview = () => {
+  const d = D();
+  if (!S.ready.has('accounts') && !d.accounts.length) return put(main, head('Overview'), statusNote(), h('p', { class: 'boot' }, 'Loading the books…'));
+  if (!d.accounts.length) return put(main, head('Overview'), statusNote(), h('div', { class: 'panel empty' }, h('h2', {}, 'No accounts yet'), h('p', {}, 'Add your business bank account, then bring in transactions from a bank file.'), h('div', { class: 'actions', style: { justifyContent: 'center', marginTop: '16px' } }, h('a', { class: 'btn', href: '#accounts' }, 'Go to Accounts & imports'))));
+  const t = todayIso(), [from, to] = ranges()[overviewRange];
+  const inRange = d.books.filter((r) => r.date >= from && r.date <= to && isOperating(r));
+  const moneyIn = sum(inRange.filter((r) => r.amount_cents > 0), (r) => r.amount_cents), moneyOut = -sum(inRange.filter((r) => r.amount_cents < 0), (r) => r.amount_cents);
+  const ownerIn = sum(d.books.filter((r) => r.date >= from && r.date <= to && r.kind === 'transfer'), (r) => r.amount_cents);
+  const byGroup = new Map();
+  for (const r of inRange) if (r.amount_cents < 0) { const k = r.grp || r.category || 'Uncategorized'; byGroup.set(k, (byGroup.get(k) || 0) - r.amount_cents); }
+  const groups = [...byGroup.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const bySource = new Map();
+  for (const r of inRange) if (r.amount_cents > 0) { const k = r.category || 'Uncategorized'; bySource.set(k, (bySource.get(k) || 0) + r.amount_cents); }
+  const sources = [...bySource.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const bars = (list, cls) => (list.length ? h('div', { class: `bars ${cls}` }, list.map(([name, total]) => h('div', { class: 'bar' }, h('span', {}, name), h('span', { class: 'num' }, money(total)), h('i', { style: { width: `${Math.max(1, (total / list[0][1]) * 100)}%` } })))) : h('p', { class: 'muted' }, 'Nothing in this period yet.'));
+  const unpaid = S.bills.filter((b) => !b.paid), overdue = unpaid.filter((b) => b.due && b.due < t);
+  const cur = periodStats(periodOf(t));
+  const billsDue = sum(unpaid.filter((b) => b.due && b.due >= cur.start && b.due <= cur.end), (b) => b.amount_cents);
+  const allClinic = sum(d.books.filter((r) => r.kind === 'income' && r.amount_cents > 0), (r) => r.amount_cents), allPract = -sum(d.books.filter((r) => r.grp === 'Practitioner payouts'), (r) => r.amount_cents);
+  const ym = t.slice(0, 7), cardMonth = -sum(d.rows.filter((r) => { const a = d.accounts.find((x) => x.id === r.account_id); return a && a.type === 'credit' && r.date.slice(0, 7) === ym && r.amount_cents < 0; }), (r) => r.amount_cents);
+  const uncategorized = d.books.filter((r) => !r.category_id).length;
+  const banks = bankAccounts(), histDays = 60, hist = [];
+  for (let i = histDays; i >= 0; i--) { const day = shiftDate(t, -i); hist.push({ date: day, balance_cents: balanceAt(day) }); }
+
+  put(main,
+    head('Overview', null, rangePicker(overviewRange, (n) => { overviewRange = n; render(); })),
+    statusNote(),
+    overdue.length ? h('div', { class: 'notice' }, h('span', {}, `${overdue.length} bill${overdue.length === 1 ? ' is' : 's are'} overdue, ${money(sum(overdue, (b) => b.amount_cents))} in total.`), h('a', { href: '#bills' }, 'See bills')) : null,
+    uncategorized ? h('div', { class: 'notice' }, h('span', {}, `${uncategorized} transaction${uncategorized === 1 ? ' has' : 's have'} no category yet, so the totals below are incomplete.`), h('button', { class: 'link', onclick: () => { txFilter = { ...blankFilter(), category: 'none' }; location.hash = '#transactions'; } }, 'Categorize them')) : null,
+    h('section', { class: 'standing', 'aria-label': 'Right now' },
+      h('div', { class: 'total' }, h('p', {}, banks.length > 1 ? `In the bank across ${banks.length} accounts` : 'In the bank'), h('div', { class: 'figure' }, money(bankTotal())), balanceChart(hist)),
+      h('dl', {},
+        h('div', {}, h('dt', {}, 'Unpaid bills', h('small', {}, `${unpaid.length} open`)), h('dd', {}, money(sum(unpaid, (b) => b.amount_cents)))),
+        h('div', {}, h('dt', {}, 'Overdue bills'), h('dd', {}, money(sum(overdue, (b) => b.amount_cents)))),
+        h('div', {}, h('dt', {}, 'Owed to creditors', h('small', {}, `${S.creditors.length} listed`)), h('dd', {}, money(sum(S.creditors, (c) => c.amount_cents)))),
+        h('div', {}, h('dt', {}, 'Fixed costs per month', h('small', {}, 'Before paying practitioners')), h('dd', {}, money(fixedForMonth(ym)))))),
+    h('h2', { style: { margin: '6px 0 10px' } }, `This pay period, ${cur.label}`),
+    h('dl', { class: 'flow' },
+      h('div', {}, h('dt', {}, 'Money in from clinic'), h('dd', { class: 'in' }, money(cur.clinic)), h('small', {}, 'Insurance, ICBC, Square and client payments')),
+      h('div', {}, h('dt', {}, 'Paid to practitioners'), h('dd', { class: 'out' }, money(cur.pract)), h('small', {}, cur.clinic ? `${Math.round((cur.pract / cur.clinic) * 100)}% of clinic income` : '')),
+      h('div', {}, h('dt', {}, 'Fixed costs due'), h('dd', {}, money(cur.fixed)), h('small', {}, 'Rent, bills, wages, loans, owner pay')),
+      h('div', {}, h('dt', {}, cur.left >= 0 ? 'Left over' : 'Short by'), h('dd', { class: cur.left >= 0 ? 'in' : 'out' }, money(Math.abs(cur.left))), h('small', {}, billsDue ? `${money(billsDue)} of unpaid bills due this period` : 'Clinic income minus the two before'))),
+    h('div', { class: 'grid two gap' },
+      h('div', { class: 'panel' }, h('h2', {}, 'Pay period by pay period'), h('p', {}, 'Money in rises above the line, money out falls below it. Owner and loan money is left out.'), tideChart(periodList(0).slice(-12))),
+      h('div', { class: 'panel' }, h('h2', {}, 'Where money went'), h('p', {}, `${overviewRange}: ${money(moneyOut)} out, ${money(moneyIn)} in${ownerIn ? `, ${signed(ownerIn)} owner and loan money` : ''}`), bars(groups, 'expense'), h('h2', { style: { margin: '22px 0 12px' } }, 'Where money came from'), bars(sources, 'income'))),
+    h('dl', { class: 'flow', style: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))' } },
+      h('div', {}, h('dt', {}, 'Practitioner payouts as a share of clinic income'), h('dd', {}, allClinic ? `${Math.round((allPract / allClinic) * 100)}%` : 'n/a'), h('small', {}, 'Everything recorded so far')),
+      h('div', {}, h('dt', {}, 'Card spending this month'), h('dd', {}, money(cardMonth)), h('small', {}, 'Tracked separately, not part of the bank totals'))),
+    h('div', { class: 'panel' }, h('h2', {}, 'Latest transactions'), h('p', {}, h('a', { href: '#transactions' }, 'See all transactions')), txTable(d.books.slice(0, 8), true)));
+};
+function balanceChart(points) {
+  const W = 600, H = 110, pad = 10, vals = points.map((p) => p.balance_cents), min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const x = (i) => (i / (points.length - 1)) * W, y = (v) => pad + (1 - (v - min) / span) * (H - pad * 2 - 12);
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.balance_cents).toFixed(1)}`).join(' ');
+  return s('svg', { class: 'balance', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `Bank balance over the last ${points.length - 1} days, from ${money(vals[0])} to ${money(vals[vals.length - 1])}` },
+    s('path', { d: `${line} L${W} ${H} L0 ${H} Z`, fill: '#1f4a40' }), s('path', { d: line, fill: 'none', stroke: '#9fd3bf', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }));
+}
+function tideChart(periods) {
+  const W = 720, H = 300, band = 30, peak = Math.max(1, ...periods.map((p) => Math.max(p.money_in, p.money_out))), half = (H - band) / 2 - 20, mid = H / 2;
+  const slot = (W - 16) / Math.max(periods.length, 4), bw = Math.min(46, slot * 0.6);
+  const g = s('svg', { class: 'tide', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Money in and money out for each pay period' });
+  g.append(s('rect', { x: 0, y: mid - band / 2, width: W, height: band, rx: 6, style: 'fill:var(--mist)' }));
+  periods.forEach((p, i) => {
+    const cx = 8 + slot * i + slot / 2, up = (p.money_in / peak) * half, down = (p.money_out / peak) * half;
+    const grp = s('g', {}, s('title', {}, `${p.label}: in ${money(p.money_in)}, out ${money(p.money_out)}, net ${money(p.money_in - p.money_out)}`));
+    if (p.money_in) grp.append(s('rect', { x: cx - bw / 2, y: mid - band / 2 - up, width: bw, height: Math.max(up, 2), rx: 4, style: 'fill:var(--in)' }), s('text', { x: cx, y: mid - band / 2 - up - 6, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 600, style: 'fill:var(--in)' }, moneyRound(p.money_in)));
+    if (p.money_out) grp.append(s('rect', { x: cx - bw / 2, y: mid + band / 2, width: bw, height: Math.max(down, 2), rx: 4, style: 'fill:var(--out)' }), s('text', { x: cx, y: mid + band / 2 + down + 14, 'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 600, style: 'fill:var(--out)' }, moneyRound(p.money_out)));
+    grp.append(s('text', { x: cx, y: mid + 4.5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': p.current ? 700 : 400, style: 'fill:var(--muted)' }, `${dayFmt.format(asDate(p.start))}–${p.end.slice(8)}`));
+    g.append(grp);
+  });
+  return g;
+}
+
+// ================= transactions =================
+const blankFilter = () => ({ q: '', account: '', category: '', direction: '', from: '', to: '' });
+let txFilter = blankFilter(), txShown = 100;
+function suggestRuleText(description) {
+  const generic = /^(interac|e-transfer|etransfer|e-tfr|transfer|deposit|withdrawal|cheque|chq|atm|pos|purchase|payment|pre-authorized|preauthorized|misc|online|branch|debit|credit|from|to|the|sent|received|bill)$/;
+  const useful = description.toLowerCase().replace(/[^a-z&'.\- ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !generic.test(w)).slice(0, 2).join(' ');
+  return useful.length >= 4 ? useful : '';
+}
+async function saveRowEdit(row, patch) {
+  if (row.manual) { const body = {}; if (patch.c !== undefined) body.c = patch.c; if (patch.n !== undefined) body.n = patch.n; return db.doc(`tx/${row.id}`).update(body); }
+  const prev = S.edits.get(row.id) || {}; const next = { ...prev, ...patch }; delete next.id;
+  return db.doc(`edits/${row.id}`).set(next);
+}
+function txTable(rows, compact = false) {
+  if (!rows.length) return h('p', { class: 'muted', style: { padding: '14px 0' } }, 'No transactions match.');
+  const editable = canWrite && !compact;
+  return h('div', { class: 'tablewrap' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'From / paid to'), h('th', {}, 'Category'), h('th', { class: 'amount' }, 'Amount'))),
+    h('tbody', {}, rows.map((t) => h('tr', {},
+      h('td', { class: 'num' }, fmtDate(t.date)),
+      h('td', {}, editable ? h('button', { class: 'link', style: { textAlign: 'left', textDecoration: 'none' }, title: 'Edit', onclick: () => editTransaction(t) }, t.description) : t.description, h('span', { class: 'sub' }, [t.account, t.notes].filter(Boolean).join(' · '))),
+      h('td', {}, editable
+        ? h('select', { class: t.category_id ? '' : 'unset', 'aria-label': `Category for ${t.description}`, onchange: guard(async (e) => {
+            const c = e.target.value || 'none';
+            await saveRowEdit(t, { c });
+            const text = c !== 'none' ? suggestRuleText(t.description) : '', name = (D().cats.get(c) || {}).name;
+            if (text) toast(`Filed under ${name}.`, { action: `Always for "${text}"`, onAction: guard(async () => { await db.collection('rules').add({ pattern: text, direction: t.amount_cents >= 0 ? 'in' : 'out', category: c }); toast('Rule saved. Matching uncategorized lines now use it.'); }) });
+          }) }, categoryOptions(t.category_id))
+        : t.category || h('span', { class: 'tag warn' }, 'Uncategorized')),
+      h('td', { class: `amount ${t.amount_cents >= 0 ? 'in' : 'out'}` }, signed(t.amount_cents)))))));
+}
+const csvCell = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+const rowsToCsv = (rows) => ['Date,Account,From / paid to,Category,Group,Money in,Money out,Notes'].concat(rows.map((r) => [r.date, csvCell(r.account), csvCell(r.description), csvCell(r.category || 'Uncategorized'), csvCell(r.grp), r.amount_cents > 0 ? (r.amount_cents / 100).toFixed(2) : '', r.amount_cents < 0 ? (-r.amount_cents / 100).toFixed(2) : '', csvCell(r.notes)].join(','))).join('\r\n');
+const saveFile = guard(async (filename, data) => {
+  if (!downloads) return toast('Downloads are not available in this view.', { bad: true });
+  try { await downloads.save({ filename, data }); toast('File saved.'); } catch (err) { if (err && err.code === 'declined') return; toast('The file could not be saved here.', { bad: true }); }
+});
+views.transactions = () => {
+  const d = D(), f = txFilter;
+  const pool = f.account ? d.rows.filter((r) => r.account_id === f.account) : d.books;
+  const q = f.q.trim().toLowerCase();
+  const rows = pool.filter((r) => (!f.category || (f.category === 'none' ? !r.category_id : r.category_id === f.category)) && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to) && (f.direction !== 'in' || r.amount_cents > 0) && (f.direction !== 'out' || r.amount_cents < 0) && (!q || r.description.toLowerCase().includes(q) || r.notes.toLowerCase().includes(q)));
+  const mi = sum(rows.filter((r) => r.amount_cents > 0), (r) => r.amount_cents), mo = -sum(rows.filter((r) => r.amount_cents < 0), (r) => r.amount_cents);
+  let timer; const set = (key, delay = 0) => (e) => { f[key] = e.target.value; txShown = 100; clearTimeout(timer); timer = setTimeout(() => { if (delay) { const el = e.target, pos = el.selectionStart; render(); const again = main.querySelector('input[type=search]'); if (again) { again.focus(); again.setSelectionRange(pos, pos); } } else render(); }, delay); };
+  put(main,
+    head('Transactions', 'Every bank line. Lines without a category are filed by your rules; change any category here.',
+      downloads ? h('button', { onclick: () => saveFile(`revere-transactions-${todayIso()}.csv`, `﻿${rowsToCsv(rows)}`) }, 'Download CSV') : null,
+      writeOnly(h('button', { class: 'primary', onclick: addTransaction }, 'Add a transaction'))),
+    statusNote(),
+    h('div', { class: 'panel' },
+      h('div', { class: 'filters' },
+        h('input', { type: 'search', placeholder: 'Search name or notes', value: f.q, 'aria-label': 'Search', oninput: set('q', 350) }),
+        h('select', { 'aria-label': 'Account', onchange: set('account') }, h('option', { value: '' }, 'Bank accounts'), accountOptions(f.account, d.accounts)),
+        h('select', { 'aria-label': 'Category', onchange: set('category') }, h('option', { value: '' }, 'All categories'), h('option', { value: 'none', selected: f.category === 'none' }, 'Uncategorized'), S.categories.map((c) => h('option', { value: c.id, selected: c.id === f.category }, c.name))),
+        h('select', { 'aria-label': 'Direction', onchange: set('direction') }, [['', 'In and out'], ['in', 'Money in'], ['out', 'Money out']].map(([v, l]) => h('option', { value: v, selected: f.direction === v }, l))),
+        h('input', { type: 'date', value: f.from, 'aria-label': 'From date', onchange: set('from') }),
+        h('input', { type: 'date', value: f.to, 'aria-label': 'To date', onchange: set('to') })),
+      h('div', { class: 'totals' }, h('span', {}, h('b', {}, rows.length.toLocaleString()), ' transactions'), h('span', {}, 'In ', h('b', { class: 'in' }, money(mi))), h('span', {}, 'Out ', h('b', { class: 'out' }, money(mo))), h('span', {}, 'Net ', h('b', {}, money(mi - mo)))),
+      txTable(rows.slice(0, txShown)),
+      rows.length > txShown ? h('div', { class: 'more' }, h('button', { onclick: () => { txShown += 200; render(); } }, `Show more (${(rows.length - txShown).toLocaleString()} left)`)) : null));
+};
+function txFields(t) {
+  t = t || {};
+  return [
+    h('div', { class: 'row' }, field('Date', h('input', { name: 'date', type: 'date', required: true, value: t.date || todayIso() })), field('Account', h('select', { name: 'account', required: true }, accountOptions(t.account_id)))),
+    field('From / paid to', h('input', { name: 'description', required: true, maxLength: 200, value: t.description || '', placeholder: 'Cash payment, massage session' })),
+    h('div', { class: 'row' },
+      field('Direction', h('select', { name: 'direction' }, h('option', { value: 'in', selected: !(t.amount_cents < 0) }, 'Money in'), h('option', { value: 'out', selected: t.amount_cents < 0 }, 'Money out'))),
+      field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, value: t.amount_cents ? (Math.abs(t.amount_cents) / 100).toFixed(2) : '', inputMode: 'decimal' })))];
+}
+const txBody = (fd) => { let a = Math.abs(toCents(fd.get('amount'))); if (!a) throw new Error('Enter an amount.'); if (fd.get('direction') === 'out') a = -a; return { account: fd.get('account'), d: fd.get('date'), p: String(fd.get('description')).trim(), a, c: fd.get('category') || null, n: String(fd.get('notes') || '').trim() }; };
+function addTransaction() {
+  if (!D().accounts.some((a) => !a.archived)) return toast('Add an account first, in Accounts & imports.', { bad: true });
+  openDialog({ title: 'Add a transaction', submit: 'Add transaction',
+    body: h('div', { class: 'form' }, txFields(), field('Category', h('select', { name: 'category' }, categoryOptions(null, 'Decide from my rules'))), field('Notes', h('textarea', { name: 'notes', maxLength: 500 }))),
+    onSubmit: async (fd) => { await db.collection('tx').add(txBody(fd)); toast('Transaction added.'); } });
+}
+function editTransaction(t) {
+  const suggestion = suggestRuleText(t.description);
+  const remember = h('input', { type: 'checkbox', checked: false }), rememberText = h('input', { value: suggestion, maxLength: 80, 'aria-label': 'Text to look for' });
+  openDialog({ title: t.manual ? 'Edit transaction' : t.description, submit: 'Save changes',
+    body: h('div', { class: 'form' },
+      t.manual ? txFields(t) : h('p', { class: 'muted' }, `${fmtDate(t.date)}, ${t.account}, `, h('b', { class: t.amount_cents >= 0 ? 'in' : 'out' }, signed(t.amount_cents)), t.source === 'tracker' ? ', from your tracker workbook' : ', from a bank file'),
+      field('Category', h('select', { name: 'category' }, categoryOptions(t.category_id))),
+      h('label', { class: 'check' }, remember, h('span', {}, `From now on, use this category for ${t.amount_cents >= 0 ? 'deposits' : 'payments'} whose name contains:`)), rememberText,
+      field('Notes', h('textarea', { name: 'notes', maxLength: 500 }, t.notes || ''))),
+    extra: [h('button', { type: 'button', class: 'danger left', onclick: guard(async (e) => {
+      const dlg = e.target.closest('dialog');
+      if (!(await confirmDialog('Delete this transaction?', `${t.description}, ${signed(t.amount_cents)} on ${fmtDate(t.date)}. This cannot be undone.`, 'Delete transaction'))) return;
+      if (t.manual) await db.doc(`tx/${t.id}`).delete(); else await db.doc(`edits/${t.id}`).set({ del: true });
+      dlg.close(); toast('Transaction deleted.');
+    }) }, 'Delete')],
+    onSubmit: async (fd) => {
+      const c = fd.get('category') || 'none', n = String(fd.get('notes') || '').trim();
+      if (t.manual) await db.doc(`tx/${t.id}`).set({ ...txBody(fd), c: c === 'none' ? null : c }); else await saveRowEdit(t, { c, n });
+      const pattern = rememberText.value.trim().toLowerCase();
+      if (remember.checked && c !== 'none') { if (pattern.length < 3) throw new Error('Enter at least 3 characters to look for.'); await db.collection('rules').add({ pattern, direction: t.amount_cents >= 0 ? 'in' : 'out', category: c }); }
+      toast('Changes saved.');
+    } });
+}
+
+// ================= pay periods =================
+views['pay-periods'] = () => {
+  const list = periodList(2);
+  put(main, head('Pay periods', 'Each half-month at a glance, worked out from your transactions and fixed costs. Nothing to type here.'), statusNote(),
+    h('div', { class: 'panel' }, h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Pay period'), h('th', { class: 'amount' }, 'Money in from clinic'), h('th', { class: 'amount' }, 'Paid to practitioners'), h('th', { class: 'amount' }, 'Fixed costs due'), h('th', { class: 'amount' }, 'Left over (or short)'), h('th', { class: 'amount' }, 'Loans / owner money in'), h('th', { class: 'amount' }, 'Bank balance at end'))),
+      h('tbody', {}, list.map((p) => h('tr', { class: p.current ? 'now' : '' },
+        h('td', {}, p.label, p.current ? h('span', { class: 'sub' }, 'In progress') : p.future ? h('span', { class: 'sub' }, 'Coming up') : null),
+        h('td', { class: 'amount' }, p.future ? '' : money(p.clinic)), h('td', { class: 'amount' }, p.future ? '' : money(p.pract)), h('td', { class: 'amount' }, money(p.fixed)),
+        h('td', { class: `amount ${p.left >= 0 ? 'in' : 'out'}` }, p.future ? '' : signed(p.left)), h('td', { class: 'amount' }, p.future ? '' : money(p.owner_in)), h('td', { class: 'amount' }, p.balance === null ? '' : money(p.balance)))))))),
+    h('p', { class: 'small muted', style: { marginTop: '12px', maxWidth: '80ch' } }, 'Fixed costs due is the plan from the Fixed costs page, not what actually left the bank. A one-time cost counts in the pay period its start date falls in.'));
+};
+
+// ================= bills & creditors =================
+views.bills = () => {
+  const t = todayIso(), bills = [...S.bills].sort((a, b) => Boolean(a.paid) - Boolean(b.paid) || String(a.due || '9').localeCompare(String(b.due || '9')));
+  const unpaid = bills.filter((b) => !b.paid), creditors = [...S.creditors].sort((a, b) => (a.order || 0) - (b.order || 0));
+  put(main, head('Bills & creditors', 'Bills you have received, and money the clinic owes to lenders and people.', writeOnly(h('button', { onclick: () => editCreditor() }, 'Add a creditor')), writeOnly(h('button', { class: 'primary', onclick: () => editBill() }, 'Add a bill'))), statusNote(),
+    h('dl', { class: 'flow', style: { gridTemplateColumns: 'repeat(3,minmax(0,1fr))' } },
+      h('div', {}, h('dt', {}, 'Unpaid bills'), h('dd', {}, money(sum(unpaid, (b) => b.amount_cents))), h('small', {}, `${unpaid.length} open`)),
+      h('div', {}, h('dt', {}, 'Overdue'), h('dd', { class: 'out' }, money(sum(unpaid.filter((b) => b.due && b.due < t), (b) => b.amount_cents)))),
+      h('div', {}, h('dt', {}, 'Owed to creditors'), h('dd', {}, money(sum(creditors, (c) => c.amount_cents))))),
+    h('div', { class: 'panel gap' }, h('h2', {}, 'Bills and invoices'), h('p', {}, 'Add each bill when it arrives. Mark it paid when you pay it; the payment itself shows up with your bank transactions.'),
+      bills.length ? h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'From'), h('th', {}, 'Due'), h('th', {}, 'Status'), h('th', { class: 'amount' }, 'Amount'), h('th', {}))),
+        h('tbody', {}, bills.map((b) => { const [label, cls] = billStatus(b); return h('tr', {},
+          h('td', {}, h('b', {}, b.vendor), h('span', { class: 'sub' }, [b.invoice_no ? `Invoice ${b.invoice_no}` : '', b.received ? `received ${fmtDate(b.received)}` : '', b.notes].filter(Boolean).join(' · '))),
+          h('td', { class: 'num' }, b.due ? fmtDate(b.due) : '', b.paid && b.paid_on ? h('span', { class: 'sub' }, `Paid ${fmtDate(b.paid_on)}`) : null),
+          h('td', {}, h('span', { class: `tag ${cls}` }, label)), h('td', { class: 'amount' }, money(b.amount_cents)),
+          h('td', {}, canWrite ? h('div', { class: 'actions', style: { justifyContent: 'flex-end' } },
+            !b.paid ? h('button', { onclick: guard(async () => { await db.doc(`bills/${b.id}`).update({ paid: true, paid_on: todayIso() }); toast('Marked as paid.'); }) }, 'Mark as paid') : null,
+            h('button', { onclick: () => editBill(b) }, 'Edit')) : null)); })))) : h('p', { class: 'muted' }, 'No bills recorded yet.')),
+    h('div', { class: 'panel' }, h('h2', {}, 'Creditors and loans'), h('p', {}, 'Update the amount whenever you pay someone back or borrow more.'),
+      creditors.length ? h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Creditor'), h('th', { class: 'amount' }, 'Latest amount owed'), h('th', {}))),
+        h('tbody', {}, creditors.map((c) => h('tr', {}, h('td', {}, h('b', {}, c.name), c.notes ? h('span', { class: 'sub' }, c.notes) : null), h('td', { class: 'amount' }, money(c.amount_cents)), h('td', { style: { textAlign: 'right' } }, canWrite ? h('button', { onclick: () => editCreditor(c) }, 'Edit') : null))),
+          h('tr', { class: 'sum' }, h('td', {}, 'Total'), h('td', { class: 'amount' }, money(sum(creditors, (c) => c.amount_cents))), h('td', {}))))) : h('p', { class: 'muted' }, 'No creditors listed.')));
+};
+const removeButton = (what, path) => h('button', { type: 'button', class: 'danger left', onclick: guard(async (e) => { const dlg = e.target.closest('dialog'); if (!(await confirmDialog(`Delete ${what}?`, 'This cannot be undone.', 'Delete'))) return; await db.doc(path).delete(); dlg.close(); toast('Deleted.'); }) }, 'Delete');
+function editBill(b) {
+  openDialog({ title: b ? 'Edit bill' : 'Add a bill', submit: b ? 'Save changes' : 'Add bill', extra: b ? [removeButton('this bill', `bills/${b.id}`)] : [],
+    body: h('div', { class: 'form' },
+      h('div', { class: 'row' }, field('From', h('input', { name: 'vendor', required: true, maxLength: 120, value: b ? b.vendor : '', placeholder: 'BC Hydro, Unit 210' })), field('Invoice number', h('input', { name: 'invoice_no', maxLength: 60, value: b ? b.invoice_no || '' : '' }))),
+      h('div', { class: 'row' }, field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0', required: true, value: b ? (b.amount_cents / 100).toFixed(2) : '' })), field('Due date', h('input', { name: 'due', type: 'date', value: b ? b.due || '' : '' }))),
+      h('div', { class: 'row' }, field('Date received', h('input', { name: 'received', type: 'date', value: b ? b.received || '' : todayIso() })), field('Date paid', h('input', { name: 'paid_on', type: 'date', value: b ? b.paid_on || '' : '' }), 'Leave empty while unpaid.')),
+      field('Notes', h('textarea', { name: 'notes', maxLength: 500 }, b ? b.notes || '' : ''))),
+    onSubmit: async (fd) => {
+      const body = { vendor: String(fd.get('vendor')).trim(), invoice_no: String(fd.get('invoice_no')).trim(), amount_cents: toCents(fd.get('amount')), due: fd.get('due') || null, received: fd.get('received') || null, paid_on: fd.get('paid_on') || null, paid: Boolean(fd.get('paid_on')), notes: String(fd.get('notes')).trim() };
+      if (b) await db.doc(`bills/${b.id}`).set(body); else await db.collection('bills').add(body);
+      toast(b ? 'Changes saved.' : 'Bill added.');
+    } });
+}
+function editCreditor(c) {
+  openDialog({ title: c ? 'Edit creditor' : 'Add a creditor', submit: c ? 'Save changes' : 'Add creditor', extra: c ? [removeButton(c.name, `creditors/${c.id}`)] : [],
+    body: h('div', { class: 'form' }, field('Creditor', h('input', { name: 'name', required: true, maxLength: 120, value: c ? c.name : '' })), field('Amount owed now', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0', required: true, value: c ? (c.amount_cents / 100).toFixed(2) : '' })), field('Notes', h('textarea', { name: 'notes', maxLength: 500 }, c ? c.notes || '' : ''))),
+    onSubmit: async (fd) => { const body = { name: String(fd.get('name')).trim(), amount_cents: toCents(fd.get('amount')), notes: String(fd.get('notes')).trim(), order: c ? c.order || 0 : S.creditors.length + 1 }; if (c) await db.doc(`creditors/${c.id}`).set(body); else await db.collection('creditors').add(body); toast(c ? 'Changes saved.' : 'Creditor added.'); } });
+}
+
+// ================= fixed costs =================
+const FIXED_GROUPS = ['Fixed costs', 'Staff wages', 'Loan payments', 'Owner pay & repayments'];
+views['fixed-costs'] = () => {
+  const t = todayIso(), ym = t.slice(0, 7), cur = periodOf(t), list = [...S.fixed].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const groups = [...new Set([...FIXED_GROUPS, ...list.map((f) => f.grp)])].filter((g) => list.some((f) => f.grp === g));
+  const when = (f) => (f.frequency === 'One-time' ? (f.starts ? `Once, ${fmtDate(f.starts)}` : 'Once, no date set') : [f.frequency, f.starts ? `from ${fmtDate(f.starts)}` : '', f.ends ? `until ${fmtDate(f.ends)}` : ''].filter(Boolean).join(' '));
+  put(main, head('Fixed costs', 'What you have to pay no matter how busy the clinic is. Practitioner payouts are not here. These amounts feed “Fixed costs due” on the Overview and Pay periods pages.', writeOnly(h('button', { class: 'primary', onclick: () => editFixed() }, 'Add a fixed cost'))), statusNote(),
+    h('dl', { class: 'flow', style: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))' } },
+      h('div', {}, h('dt', {}, `Per month (${monthLongFmt.format(asDate(`${ym}-01`))})`), h('dd', {}, money(fixedForMonth(ym)))),
+      h('div', {}, h('dt', {}, `This pay period (${cur.label})`), h('dd', {}, money(fixedForPeriod(cur))))),
+    list.length ? h('div', { class: 'panel' }, h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Expense'), h('th', {}, 'How often'), h('th', { class: 'amount' }, 'Amount'), h('th', { class: 'amount' }, 'Per month'), h('th', { class: 'amount' }, 'This pay period'), h('th', {}))),
+      h('tbody', {}, groups.map((g) => [h('tr', {}, h('th', { colSpan: 6 }, g)), list.filter((f) => f.grp === g).map((f) => { const due = fixedDue(f, cur.start, cur.end, true); return h('tr', {},
+        h('td', {}, f.name, f.notes ? h('span', { class: 'sub' }, f.notes) : null), h('td', {}, when(f)), h('td', { class: 'amount' }, f.amount_cents ? money(f.amount_cents) : h('span', { class: 'tag warn' }, 'Not set')),
+        h('td', { class: 'amount' }, money(perMonth(f))), h('td', { class: `amount${due ? '' : ' muted'}` }, due ? money(due) : 'Not active'), h('td', { style: { textAlign: 'right' } }, canWrite ? h('button', { onclick: () => editFixed(f) }, 'Edit') : null)); })]))))) : h('div', { class: 'panel empty' }, h('p', {}, 'No fixed costs listed yet.')));
+};
+function editFixed(f) {
+  openDialog({ title: f ? 'Edit fixed cost' : 'Add a fixed cost', submit: f ? 'Save changes' : 'Add fixed cost', extra: f ? [removeButton(f.name, `fixed/${f.id}`)] : [],
+    body: h('div', { class: 'form' },
+      field('Expense', h('input', { name: 'name', required: true, maxLength: 120, value: f ? f.name : '' })),
+      h('div', { class: 'row' }, field('Group', h('select', { name: 'grp' }, FIXED_GROUPS.map((g) => h('option', { value: g, selected: f && f.grp === g }, g)))), field('How often', h('select', { name: 'frequency' }, Object.keys(FREQ).map((k) => h('option', { value: k, selected: f ? f.frequency === k : k === 'Monthly' }, k))))),
+      field('Amount each time', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0', required: true, value: f ? (f.amount_cents / 100).toFixed(2) : '' })),
+      h('div', { class: 'row' }, field('Starts', h('input', { name: 'starts', type: 'date', value: f ? f.starts || '' : '' }), 'Leave empty if it has always applied. For a one-time cost, the date it is due.'), field('Ends', h('input', { name: 'ends', type: 'date', value: f ? f.ends || '' : '' }), 'Leave empty if it never stops.')),
+      field('Notes', h('textarea', { name: 'notes', maxLength: 500 }, f ? f.notes || '' : ''))),
+    onSubmit: async (fd) => { const body = { name: String(fd.get('name')).trim(), grp: fd.get('grp'), frequency: fd.get('frequency'), amount_cents: toCents(fd.get('amount')), starts: fd.get('starts') || null, ends: fd.get('ends') || null, notes: String(fd.get('notes')).trim(), order: f ? f.order || 0 : S.fixed.length + 1 }; if (f) await db.doc(`fixed/${f.id}`).set(body); else await db.collection('fixed').add(body); toast(f ? 'Changes saved.' : 'Fixed cost added.'); } });
+}
+
+// ================= accounts & imports =================
+const TYPE_LABEL = { chequing: 'Chequing', savings: 'Savings', credit: 'Credit card', cash: 'Cash' };
+views.accounts = () => {
+  const d = D();
+  const row = (a) => h('tr', {},
+    h('td', {}, h('b', {}, a.name), h('span', { class: 'sub' }, [a.institution, TYPE_LABEL[a.type]].filter(Boolean).join(' · '))),
+    h('td', {}, a.archived ? h('span', { class: 'tag' }, 'Archived') : a.separate ? h('span', { class: 'tag' }, 'Tracked separately') : h('span', { class: 'tag good' }, 'In bank totals'), h('span', { class: 'sub' }, a.tx_count ? `${a.tx_count.toLocaleString()} transactions, latest ${fmtDate(a.last_date)}` : 'No transactions yet')),
+    h('td', { class: 'amount' }, a.type === 'credit' && a.separate ? h('span', {}, money(-a.balance_cents), h('span', { class: 'sub' }, 'spent')) : money(a.balance_cents)),
+    h('td', {}, h('div', { class: 'actions', style: { justifyContent: 'flex-end' } },
+      h('button', { onclick: () => { txFilter = { ...blankFilter(), account: a.id }; location.hash = '#transactions'; } }, 'See transactions'),
+      canWrite && !a.archived ? h('button', { onclick: () => importCsv(a) }, 'Import bank file') : null, canWrite ? h('button', { onclick: () => editAccount(a) }, 'Edit') : null)));
+  const acctName = (id) => (d.accounts.find((a) => a.id === id) || {}).name || 'Removed account';
+  put(main, head('Accounts & imports', 'Each bank account or card you track, and the files that have been loaded into them.', writeOnly(h('button', { class: 'primary', onclick: () => editAccount() }, 'Add an account'))), statusNote(),
+    h('div', { class: 'grid' },
+      h('div', { class: 'panel' }, h('h2', {}, 'Accounts'), d.accounts.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', {}, 'Counted'), h('th', { class: 'amount' }, 'Balance'), h('th', {}))), h('tbody', {}, d.accounts.map(row)))) : h('div', { class: 'empty' }, h('p', {}, 'No accounts yet. Add your business chequing account to begin.'))),
+      h('div', { class: 'panel' }, h('h2', {}, 'What has been loaded'), h('p', {}, 'Removing an import takes its transactions back out.'),
+        S.batches.length ? h('table', {}, h('tbody', {}, [...S.batches].sort((a, b) => a.id.localeCompare(b.id)).map((b) => { const rows = b.rows || [], dates = rows.map((r) => r.d).sort(); return h('tr', {},
+          h('td', {}, h('b', {}, b.label || 'Bank file'), h('span', { class: 'sub' }, `${acctName(b.account)} · ${rows.length} lines${dates.length ? ` · ${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}` : ''}`)),
+          h('td', { style: { textAlign: 'right' } }, canWrite ? h('button', { class: 'danger', onclick: guard(async () => { if (!(await confirmDialog('Remove this import?', `${rows.length} transactions from “${b.label || 'Bank file'}” will be taken out of ${acctName(b.account)}. This cannot be undone.`, 'Remove import'))) return; await db.doc(`batches/${b.id}`).delete(); toast('Import removed.'); }) }, 'Remove') : null)); }))) : h('p', { class: 'muted' }, 'Nothing loaded yet.')),
+      h('div', { class: 'panel' }, h('h2', {}, 'Automatic bank connection'), h('p', {}, 'Not part of this test version. A page hosted in Claude cannot hold the bank connection keys, so here you bring transactions in with your bank’s CSV file. The full server version of the app has the Plaid connection.'))));
+};
+function editAccount(a) {
+  openDialog({ title: a ? 'Edit account' : 'Add an account', submit: a ? 'Save changes' : 'Add account',
+    body: h('div', { class: 'form' },
+      field('Account name', h('input', { name: 'name', required: true, maxLength: 80, value: a ? a.name : '', placeholder: 'Business chequing' })),
+      h('div', { class: 'row' }, field('Bank', h('input', { name: 'institution', maxLength: 60, value: a ? a.institution || '' : '', placeholder: 'RBC' })), field('Type', h('select', { name: 'type' }, Object.entries(TYPE_LABEL).map(([v, l]) => h('option', { value: v, selected: a && a.type === v }, l))))),
+      field(a ? 'Balance right now (leave empty to keep as is)' : 'Balance right now', h('input', { name: 'balance', type: 'number', step: '0.01', inputMode: 'decimal', placeholder: a ? (a.balance_cents / 100).toFixed(2) : '0.00' }), 'What online banking shows today. For a credit card, enter what you owe as a negative number.'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'separate', checked: a ? Boolean(a.separate) : false }), h('span', {}, 'Track separately: leave it out of the bank totals and reports (use for a credit card whose payments already show in the bank)')),
+      a ? h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'archived', checked: Boolean(a.archived) }), h('span', {}, 'Archive: keep the history but stop using this account')) : null),
+    onSubmit: async (fd) => {
+      const body = { name: String(fd.get('name')).trim(), institution: String(fd.get('institution')).trim(), type: fd.get('type'), separate: fd.has('separate'), archived: a ? fd.has('archived') : false, opening_cents: a ? a.opening_cents || 0 : 0, opening_date: a ? a.opening_date || null : todayIso(), balance_date: a ? a.balance_date || null : todayIso() };
+      if (fd.get('balance') !== '') { const moved = a ? a.balance_cents - (a.opening_cents || 0) : 0; body.opening_cents = toCents(fd.get('balance')) - moved; body.balance_date = todayIso(); }
+      if (a) await db.doc(`accounts/${a.id}`).set(body); else await db.collection('accounts').add(body);
+      toast(a ? 'Changes saved.' : 'Account added.');
+    } });
+}
+function importCsv(account) {
+  let text = '', fileName = '', result = null;
+  const options = { mapping: null, dateOrder: null, flipSign: account.type === 'credit', skipLoaded: true };
+  const stage = h('div', { class: 'form' });
+  const through = S.batches.some((b) => b.account === account.id && b.source === 'tracker') ? S.settings.tracker_through : null;
+  const existingKeys = () => new Set(withKeys(D().rows.filter((r) => r.account_id === account.id).map((r) => ({ d: r.date, a: r.amount_cents, p: r.description })).reverse()).map((r) => r.key));
+  const refresh = () => {
+    try { result = extractFile(text, options); } catch (err) { result = null; return put(stage, h('p', { class: 'error' }, err.message)); }
+    const m = result.mapping, have = existingKeys();
+    let rows = withKeys(result.rows);
+    const overlap = through ? rows.filter((r) => r.d <= through).length : 0;
+    if (through && options.skipLoaded) rows = rows.filter((r) => r.d > through);
+    const fresh = rows.filter((r) => !have.has(r.key));
+    result.fresh = fresh;
+    const dates = rows.map((r) => r.d).sort();
+    const col = (name, label, value, allowNone = true) => field(label, h('select', { onchange: (e) => { options.mapping = { ...m, ...(options.mapping || {}), [name]: e.target.value === '' ? null : name === 'description' ? [Number(e.target.value)] : Number(e.target.value) }; refresh(); } }, allowNone ? h('option', { value: '' }, 'None') : null, result.columns.map((c) => h('option', { value: c.index, selected: (Array.isArray(value) ? value[0] : value) === c.index }, `${c.name}${c.sample ? ` (e.g. ${String(c.sample).slice(0, 22)})` : ''}`))));
+    put(stage,
+      overlap ? h('div', { class: 'notice', style: { margin: 0 } }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.skipLoaded, onchange: (e) => { options.skipLoaded = e.target.checked; refresh(); } }), h('span', {}, `${overlap} line${overlap === 1 ? ' is' : 's are'} dated on or before ${fmtDate(through)}, which your tracker workbook already covers. Leave them out so that money is not counted twice.`))) : null,
+      h('p', {}, h('b', {}, `${fresh.length.toLocaleString()} new transactions`), dates.length ? ` from ${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}. ` : '. ', h('span', { class: 'muted' }, `Layout: ${result.format}.`), rows.length - fresh.length ? ` ${rows.length - fresh.length} already here and skipped.` : ''),
+      h('p', {}, 'Money in ', h('b', { class: 'in' }, money(sum(fresh.filter((r) => r.a > 0), (r) => r.a))), ', money out ', h('b', { class: 'out' }, money(-sum(fresh.filter((r) => r.a < 0), (r) => r.a))), result.closing ? h('span', {}, ', bank balance after the last line ', h('b', {}, money(result.closing.balance_cents))) : null),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Description'), h('th', {}, 'Will be filed as'), h('th', { class: 'amount' }, 'Amount'))),
+        h('tbody', {}, fresh.slice(0, 7).map((r) => { const c = D().categorize(r.p, r.a); return h('tr', {}, h('td', { class: 'num' }, fmtDate(r.d)), h('td', {}, r.p), h('td', {}, c ? D().cats.get(c).name : h('span', { class: 'tag warn' }, 'Uncategorized')), h('td', { class: `amount ${r.a >= 0 ? 'in' : 'out'}` }, signed(r.a))); }))),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.flipSign, onchange: (e) => { options.flipSign = e.target.checked; refresh(); } }), h('span', {}, 'Money in and money out look swapped: flip them (common for credit card files)')),
+      h('details', {}, h('summary', {}, 'Columns look wrong? Adjust them'), h('div', { class: 'form', style: { marginTop: '12px' } },
+        h('div', { class: 'row' }, col('date', 'Date column', m.date, false), col('description', 'Description column', m.description)),
+        h('div', { class: 'row' }, col('amount', 'Amount column (one signed number)', m.amount), col('balance', 'Running balance column', m.balance)),
+        h('div', { class: 'row' }, col('debit', 'Withdrawals column', m.debit), col('credit', 'Deposits column', m.credit)),
+        field('Date style', h('select', { onchange: (e) => { options.dateOrder = e.target.value; refresh(); } }, h('option', { value: 'mdy', selected: result.dateOrder === 'mdy' }, 'Month first (12/31/2026)'), h('option', { value: 'dmy', selected: result.dateOrder === 'dmy' }, 'Day first (31/12/2026)'))))),
+      result.skipped ? h('p', { class: 'small muted' }, `${result.skipped} line${result.skipped === 1 ? '' : 's'} could not be read and will be left out, e.g. “${result.firstSkipped.slice(0, 80)}”.`) : null);
+  };
+  openDialog({ title: `Import a bank file into ${account.name}`, wide: true, submit: 'Import transactions',
+    body: h('div', { class: 'form' },
+      h('p', { class: 'muted' }, 'In online banking, download the account’s transactions as CSV, then choose that file here. RBC, TD, Scotiabank, BMO and CIBC layouts are recognized, and you can correct the columns for any other bank. Importing overlapping dates twice is safe.'),
+      h('input', { type: 'file', accept: '.csv,.txt,text/csv', 'aria-label': 'Bank CSV file', onchange: async (e) => { const file = e.target.files[0]; if (!file) return; fileName = file.name; text = await file.text(); options.mapping = null; options.dateOrder = null; refresh(); } }), stage),
+    onSubmit: async () => {
+      if (!text || !result) throw new Error('Choose a bank file first.');
+      const fresh = result.fresh || [];
+      if (!fresh.length) throw new Error('There is nothing new in this file to import.');
+      const stamp = newId(), today = todayIso();
+      // Work out the balance change before saving, from what is already here.
+      const acct = S.accounts.find((x) => x.id === account.id);
+      const here = D().rows.filter((r) => r.account_id === account.id);
+      let opening = null, balanceDate = null;
+      if (acct && result.closing && !(through && options.skipLoaded && result.closing.date <= through)) {
+        // The file carries the bank's own running balance: line the account up with it.
+        const upTo = sum(here.filter((r) => r.date <= result.closing.date), (r) => r.amount_cents) + sum(fresh.filter((r) => r.d <= result.closing.date), (r) => r.a);
+        opening = result.closing.balance_cents - upTo; balanceDate = result.closing.date;
+      } else if (acct && acct.balance_date) {
+        // No balance in the file: lines dated up to the day the balance was stated are history behind it.
+        const history = sum(fresh.filter((r) => r.d <= acct.balance_date), (r) => r.a);
+        if (history) { opening = (acct.opening_cents || 0) - history; balanceDate = acct.balance_date; }
+      }
+      for (let k = 0; k < fresh.length; k += 300) await db.doc(`batches/csv-${stamp}-${k / 300 + 1}`).set({ account: account.id, source: 'csv', label: fileName || 'Bank file', created: today, rows: fresh.slice(k, k + 300).map((r) => ({ d: r.d, a: r.a, p: r.p, c: null, n: '' })) });
+      if (opening !== null) { const body = { ...acct, opening_cents: opening, balance_date: balanceDate }; delete body.id; await db.doc(`accounts/${account.id}`).set(body); }
+      toast(`Imported ${fresh.length.toLocaleString()} transactions.`);
+    } });
+}
+
+// ================= categories & rules =================
+const CAT_GROUPS = ['Clinic income', 'Owner & loan money in', 'Practitioner payouts', 'Staff wages', 'Fixed costs', 'Loan payments', 'Owner pay & repayments', 'Taxes', 'Credit card payments'];
+views.categories = () => {
+  const d = D(), counts = new Map();
+  for (const r of d.rows) if (r.category_id) counts.set(r.category_id, (counts.get(r.category_id) || 0) + 1);
+  const KIND = { income: 'Money in from the clinic', expense: 'Money out', transfer: 'Owner, loan and transfer money' };
+  const cats = [...S.categories].sort((a, b) => Boolean(a.archived) - Boolean(b.archived) || (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name));
+  const DIR = { in: 'deposits', out: 'payments', any: 'anything' };
+  const name = (id) => (d.cats.get(id) || {}).name || 'Removed category';
+  const baseBy = new Map(); for (const r of S.baseRules) baseBy.set(r.c, [...(baseBy.get(r.c) || []), r]);
+  put(main, head('Categories & rules', 'Categories are the lines on your reports, each in a group. Rules file transactions automatically when the name contains certain text.', writeOnly(h('button', { class: 'primary', onclick: () => editCategory() }, 'Add a category'))), statusNote(),
+    h('div', { class: 'grid two' },
+      h('div', { class: 'panel' }, Object.entries(KIND).map(([kind, label]) => [h('h2', { style: { margin: '6px 0 2px' } }, label),
+        kind === 'transfer' ? h('p', { class: 'small muted' }, 'Moves the bank balance, but is not counted as clinic income or as a cost.') : null,
+        h('table', { style: { marginBottom: '18px' } }, h('tbody', {}, cats.filter((c) => c.kind === kind).map((c) => h('tr', {},
+          h('td', {}, c.name, c.archived ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, 'Archived') : null, h('span', { class: 'sub' }, c.grp || 'No group')),
+          h('td', { class: 'muted small' }, h('button', { class: 'link', onclick: () => { txFilter = { ...blankFilter(), category: c.id }; location.hash = '#transactions'; } }, `${(counts.get(c.id) || 0).toLocaleString()} transactions`)),
+          h('td', { style: { textAlign: 'right' } }, canWrite ? h('button', { onclick: () => editCategory(c) }, 'Edit') : null)))))])),
+      h('div', { class: 'panel' }, h('h2', {}, 'Your rules'), h('p', {}, 'Rules you add win over the starting rules. Among rules, the longest matching text wins.'),
+        canWrite ? h('form', { class: 'form', style: { marginBottom: '16px' }, onsubmit: guard(async (e) => { e.preventDefault(); const fd = new FormData(e.target), pattern = String(fd.get('pattern')).trim().toLowerCase(); if (pattern.length < 3) throw new Error('Enter at least 3 characters to look for.'); if (!fd.get('category')) throw new Error('Choose a category.'); await db.collection('rules').add({ pattern, direction: fd.get('direction'), category: fd.get('category') }); e.target.reset(); toast('Rule saved.'); }) },
+          field('When the name contains', h('input', { name: 'pattern', required: true, minLength: 3, maxLength: 80, placeholder: 'pacific blue cross' })),
+          h('div', { class: 'row' }, field('On', h('select', { name: 'direction' }, h('option', { value: 'any' }, 'Deposits and payments'), h('option', { value: 'in' }, 'Deposits only'), h('option', { value: 'out' }, 'Payments only'))), field('File it under', h('select', { name: 'category', required: true }, categoryOptions(null, 'Choose a category')))),
+          h('div', {}, h('button', { class: 'primary', type: 'submit' }, 'Add rule'))) : null,
+        S.rules.length ? h('table', { style: { marginBottom: '18px' } }, h('tbody', {}, S.rules.map((r) => h('tr', {}, h('td', {}, `“${r.pattern}”`, h('span', { class: 'sub' }, `on ${DIR[r.direction] || 'anything'} → ${name(r.category)}`)), h('td', { style: { textAlign: 'right' } }, canWrite ? h('button', { class: 'link', onclick: guard(async () => { await db.doc(`rules/${r.id}`).delete(); toast('Rule removed.'); }) }, 'Remove') : null))))) : h('p', { class: 'muted', style: { marginBottom: '18px' } }, 'No rules of your own yet.'),
+        h('h2', { style: { marginBottom: '4px' } }, 'Starting rules'), h('p', { class: 'small muted', style: { marginBottom: '10px' } }, `${S.baseRules.length} rules learned from the names in your tracker workbook, plus common ones.`),
+        [...baseBy.entries()].map(([c, rules]) => h('details', {}, h('summary', {}, h('b', {}, name(c)), h('span', { class: 'muted small' }, ` · ${rules.length}`)), h('p', { class: 'small muted', style: { padding: '6px 0 10px 16px' } }, rules.map((r) => r.p).join(', ')))))));
+};
+function editCategory(c) {
+  openDialog({ title: c ? 'Edit category' : 'Add a category', submit: c ? 'Save changes' : 'Add category',
+    body: h('div', { class: 'form' },
+      field('Name', h('input', { name: 'name', required: true, maxLength: 60, value: c ? c.name : '' })),
+      field('Counts as', h('select', { name: 'kind' }, [['income', 'Money in from the clinic'], ['expense', 'Money out'], ['transfer', 'Owner, loan or transfer money (not income or cost)']].map(([v, l]) => h('option', { value: v, selected: c && c.kind === v }, l)))),
+      field('Group', h('select', { name: 'grp' }, h('option', { value: '' }, 'No group'), [...new Set([...CAT_GROUPS, ...S.categories.map((x) => x.grp).filter(Boolean)])].map((g) => h('option', { value: g, selected: c && c.grp === g }, g))), 'Groups drive the pay period figures: “Practitioner payouts” is what counts as paid to practitioners.'),
+      c ? h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'archived', checked: Boolean(c.archived) }), h('span', {}, 'Archive: keep on past transactions but stop offering it')) : null),
+    onSubmit: async (fd) => {
+      const nm = String(fd.get('name')).trim();
+      if (S.categories.some((x) => x.name.toLowerCase() === nm.toLowerCase() && (!c || x.id !== c.id))) throw new Error('There is already a category with that name.');
+      const body = { name: nm, kind: fd.get('kind'), grp: fd.get('grp'), archived: c ? fd.has('archived') : false, order: c ? c.order || 0 : S.categories.length + 1 };
+      if (c) await db.doc(`categories/${c.id}`).set(body); else await db.collection('categories').add(body);
+      toast(c ? 'Changes saved.' : 'Category added.');
+    } });
+}
+
+// ================= reports =================
+let reportRange = 'Last month', reportCustom = null;
+function reportData(from, to) {
+  const d = D(), t = todayIso();
+  const stats = (a, b) => {
+    const rows = d.books.filter((r) => r.date >= a && r.date <= b), by = new Map();
+    for (const r of rows) { const dir = r.amount_cents > 0 ? 'in' : 'out', k = `${r.category_id || ''}|${dir}`; const x = by.get(k) || { id: r.category_id, name: r.category || 'Uncategorized', kind: r.kind, grp: r.grp, direction: dir, total: 0, count: 0 }; x.total += Math.abs(r.amount_cents); x.count++; by.set(k, x); }
+    const all = [...by.values()].sort((x, y) => y.total - x.total), op = all.filter((x) => x.kind !== 'transfer'), tr = all.filter((x) => x.kind === 'transfer');
+    const tot = (list, dir) => sum(list.filter((x) => x.direction === dir), (x) => x.total);
+    const groups = new Map(); for (const x of op.filter((y) => y.direction === 'out')) groups.set(x.grp || 'Other', (groups.get(x.grp || 'Other') || 0) + x.total);
+    return { from: a, to: b, count: rows.length, money_in: tot(op, 'in'), money_out: tot(op, 'out'), net: tot(op, 'in') - tot(op, 'out'), income: op.filter((x) => x.direction === 'in'), expenses: op.filter((x) => x.direction === 'out'), transfers: tr, transfers_net: tot(tr, 'in') - tot(tr, 'out'), groups: [...groups.entries()].sort((x, y) => y[1] - x[1]), pract: sum(op.filter((x) => x.grp === 'Practitioner payouts' && x.direction === 'out'), (x) => x.total), rows };
+  };
+  const days = Math.round((asDate(to) - asDate(from)) / 86400000) + 1, whole = from.endsWith('-01') && shiftDate(to, 1).endsWith('-01');
+  let pf, pt = shiftDate(from, -1);
+  if (whole) { const span = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1; pf = `${shiftMonth(from.slice(0, 7), -span)}-01`; } else pf = shiftDate(pt, -(days - 1));
+  const cur = stats(from, to), earliest = d.books.length ? d.books[d.books.length - 1].date : null;
+  const unc = cur.rows.filter((r) => !r.category_id);
+  return { cur, prev: stats(pf, pt), comparable: Boolean(earliest) && earliest <= pf, records_begin: earliest, generated_on: t, period_complete: to <= t,
+    opening: balanceAt(shiftDate(from, -1)), closing: balanceAt(to < t ? to : t), largest: cur.rows.filter((r) => r.amount_cents < 0 && isOperating(r)).sort((a, b) => a.amount_cents - b.amount_cents).slice(0, 8), uncategorized: { n: unc.length, total: sum(unc, (r) => Math.abs(r.amount_cents)) } };
+}
+views.reports = () => {
+  const all = ranges(), [from, to] = reportCustom || all[reportRange], r = reportData(from, to), cur = r.cur, prev = r.prev;
+  const pct = (now, before) => (before ? Math.round(((now - before) / before) * 100) : null);
+  const change = (now, before, goodUp) => { const p = pct(now, before); if (p === null) return h('span', { class: 'small muted' }, before === 0 && now ? 'new' : ''); return h('span', { class: `small ${p === 0 ? 'muted' : (p > 0) === goodUp ? 'in' : 'out'}` }, `${p > 0 ? '+' : ''}${p}%`); };
+  const phrase = (now, before) => { if (!r.comparable) return ''; const p = pct(now, before); return p === null ? '' : p === 0 ? ', level with the period before' : `, ${p > 0 ? 'up' : 'down'} ${Math.abs(p)}% on the period before`; };
+  const named = (list) => list.find((c) => c.id), top = (list) => { const n = named(list); return n ? `${n.name} (${money(n.total)}, ${Math.round((n.total / sum(list, (x) => x.total)) * 100)}%)` : ''; };
+  const prevTotal = (list, row) => (list.find((p) => p.id === row.id) || {}).total || 0;
+  const lines = (rows, prevRows, total, cls, goodUp) => h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, 'Category'), h('th', {}, 'Share'), h('th', { class: 'amount' }, 'This period'), r.comparable ? [h('th', { class: 'amount' }, 'Period before'), h('th', { class: 'amount' }, 'Change')] : null)),
+    h('tbody', {}, rows.map((c) => h('tr', {}, h('td', {}, c.name), h('td', {}, h('span', { class: `share ${cls}`, style: { width: `${Math.max(2, (c.total / total) * 90)}px` } }), h('span', { class: 'small muted' }, ` ${Math.round((c.total / total) * 100)}%`)), h('td', { class: 'amount' }, money(c.total)), r.comparable ? [h('td', { class: 'amount muted' }, money(prevTotal(prevRows, c))), h('td', { class: 'amount' }, change(c.total, prevTotal(prevRows, c), goodUp))] : null)),
+      h('tr', { class: 'sum' }, h('td', { colSpan: 2 }, 'Total'), h('td', { class: 'amount' }, money(total)), r.comparable ? [h('td', { class: 'amount' }, money(sum(prevRows, (x) => x.total))), h('td', { class: 'amount' }, change(total, sum(prevRows, (x) => x.total), goodUp))] : null)));
+  const business = S.settings.business || 'Revere Massage & Wellness Centre';
+  const unpaid = S.bills.filter((b) => !b.paid), owed = sum(S.creditors, (c) => c.amount_cents), adj = r.closing - r.opening - cur.net - cur.transfers_net;
+  const sheet = cur.count === 0 ? h('div', { class: 'panel empty' }, h('h2', {}, 'No transactions in this period'), h('p', {}, 'Pick another period, or import this period’s bank file in Accounts & imports.'))
+    : h('article', { class: 'sheet', id: 'report' },
+      h('header', {}, h('h1', {}, business), h('p', {}, `Financial report for stakeholders, ${fmtDate(from)} to ${fmtDate(to)}`), h('p', { class: 'small' }, `Prepared ${fmtDate(r.generated_on)} from bank transactions${r.period_complete ? '' : '; period still in progress'}`)),
+      h('section', {}, h('h2', {}, 'Summary'),
+        h('p', { class: 'lead' }, `The clinic brought in ${money(cur.money_in)}${phrase(cur.money_in, prev.money_in)}, and paid out ${money(cur.money_out)}${phrase(cur.money_out, prev.money_out)}. `, cur.net >= 0 ? `That left ${money(cur.net)}, a margin of ${cur.money_in ? Math.round((cur.net / cur.money_in) * 100) : 0}%.` : `Spending exceeded clinic income by ${money(-cur.net)}.`),
+        h('p', { class: 'lead' }, cur.money_in ? `Practitioner payouts were ${money(cur.pract)}, ${Math.round((cur.pract / cur.money_in) * 100)}% of clinic income. ` : '', cur.transfers_net ? `Owner and loan money ${cur.transfers_net > 0 ? 'added' : 'took out'} ${money(Math.abs(cur.transfers_net))}. ` : '', `Cash in the bank went from ${money(r.opening)} to ${money(r.closing)}.`),
+        named(cur.income) || named(cur.expenses) ? h('p', { class: 'lead' }, named(cur.income) ? `The largest source of income was ${top(cur.income)}` : '', named(cur.expenses) ? `${named(cur.income) ? '; the' : 'The'} largest cost was ${top(cur.expenses)}.` : '.') : null),
+      h('section', {}, h('h2', {}, 'Cash position'), h('table', {}, h('tbody', {},
+        h('tr', {}, h('td', {}, `Bank balance at start (${fmtDate(from)})`), h('td', { class: 'amount' }, money(r.opening))),
+        h('tr', {}, h('td', {}, 'Money in from the clinic'), h('td', { class: 'amount in' }, `+${money(cur.money_in)}`)),
+        h('tr', {}, h('td', {}, 'Money out'), h('td', { class: 'amount out' }, `−${money(cur.money_out)}`)),
+        h('tr', {}, h('td', {}, 'Owner, loan and transfer money (net)'), h('td', { class: 'amount' }, signed(cur.transfers_net))),
+        adj ? h('tr', {}, h('td', {}, 'Balance adjustments'), h('td', { class: 'amount' }, signed(adj))) : null,
+        h('tr', { class: 'sum' }, h('td', {}, `Bank balance at end (${fmtDate(r.period_complete ? to : r.generated_on)})`), h('td', { class: 'amount' }, money(r.closing)))))),
+      cur.income.length ? h('section', {}, h('h2', {}, 'Money in by source'), lines(cur.income, prev.income, cur.money_in, 'income', true)) : null,
+      cur.groups.length ? h('section', {}, h('h2', {}, 'Money out by group'), h('table', {}, h('tbody', {}, cur.groups.map(([g, total]) => h('tr', {}, h('td', {}, g), h('td', {}, h('span', { class: 'share', style: { width: `${Math.max(2, (total / cur.money_out) * 160)}px` } }), h('span', { class: 'small muted' }, ` ${Math.round((total / cur.money_out) * 100)}%`)), h('td', { class: 'amount' }, money(total)))), h('tr', { class: 'sum' }, h('td', { colSpan: 2 }, 'Total'), h('td', { class: 'amount' }, money(cur.money_out)))))) : null,
+      cur.expenses.length ? h('section', {}, h('h2', {}, 'Money out by category'), lines(cur.expenses, prev.expenses, cur.money_out, '', false)) : null,
+      cur.transfers.length ? h('section', {}, h('h2', {}, 'Owner, loan and transfer money'), h('table', {}, h('tbody', {}, cur.transfers.map((x) => h('tr', {}, h('td', {}, x.name), h('td', { class: `amount ${x.direction === 'in' ? 'in' : 'out'}` }, signed(x.direction === 'in' ? x.total : -x.total))))))) : null,
+      r.largest.length ? h('section', {}, h('h2', {}, 'Largest payments'), h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Paid to'), h('th', {}, 'Category'), h('th', { class: 'amount' }, 'Amount'))), h('tbody', {}, r.largest.map((p) => h('tr', {}, h('td', { class: 'num' }, fmtDate(p.date)), h('td', {}, p.description), h('td', {}, p.category || 'Uncategorized'), h('td', { class: 'amount' }, money(-p.amount_cents))))))) : null,
+      h('section', {}, h('h2', {}, `What the clinic has and owes, as of ${fmtDate(r.generated_on)}`), h('table', {}, h('tbody', {},
+        bankAccounts().map((a) => h('tr', {}, h('td', {}, `In the bank: ${a.name}`), h('td', { class: 'amount' }, money(a.balance_cents)))),
+        h('tr', {}, h('td', {}, `Unpaid bills (${unpaid.length})`), h('td', { class: 'amount' }, money(-sum(unpaid, (b) => b.amount_cents)))),
+        h('tr', {}, h('td', {}, `Owed to creditors (${S.creditors.length})`), h('td', { class: 'amount' }, money(-owed))),
+        h('tr', {}, h('td', {}, 'Fixed costs per month, this month'), h('td', { class: 'amount' }, money(fixedForMonth(r.generated_on.slice(0, 7)))))))),
+      h('footer', {},
+        r.comparable ? h('p', {}, `“Period before” is ${fmtDate(prev.from)} to ${fmtDate(prev.to)}.`) : h('p', {}, `No comparison with an earlier period is shown because records begin on ${fmtDate(r.records_begin)}.`),
+        r.uncategorized.n ? h('p', {}, `${r.uncategorized.n} transaction${r.uncategorized.n === 1 ? '' : 's'} totalling ${money(r.uncategorized.total)} had no category when this report was prepared.`) : null,
+        h('p', {}, 'Figures are cash amounts as they cleared the bank, including any GST. Owner advances, loans received and transfers between accounts are not counted as income. Loan payments, owner pay and credit card payments are counted as money out. This is a management report, not audited financial statements.')));
+  const reportHtml = () => { const el = document.getElementById('report'); const css = [...document.querySelectorAll('style')].map((x) => x.textContent).join('\n').replace(/@media \(prefers-color-scheme:dark\)\{:root\{[^}]*\}\}/, ''); return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${business.replace(/[<&]/g, '')} report</title><style>${css}\nbody{background:#fff;padding:24px}.sheet{border:0;margin:0 auto}@media print{body{padding:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body>${el.outerHTML}</body></html>`; };
+  put(main, head('Reports', 'A report for owners, partners, lenders or your accountant. Download it, then open the file and print it or save it as a PDF.',
+      cur.count ? h('button', { onclick: guard(async () => { await navigator.clipboard.writeText(document.getElementById('report').innerText); toast('Report copied as text.'); }) }, 'Copy as text') : null,
+      cur.count && downloads ? h('button', { class: 'primary', onclick: () => saveFile(`revere-report-${from}-to-${to}.html`, reportHtml()) }, 'Download report') : null),
+    statusNote(),
+    h('div', { class: 'actions', style: { marginBottom: '12px' } }, rangePicker(reportCustom ? '' : reportRange, (n) => { reportRange = n; reportCustom = null; render(); })),
+    h('form', { class: 'actions', style: { marginBottom: '20px' }, onsubmit: (e) => { e.preventDefault(); const fd = new FormData(e.target); if (fd.get('from') > fd.get('to')) return toast('The start date is after the end date.', { bad: true }); reportCustom = [fd.get('from'), fd.get('to')]; document.activeElement.blur(); render(); } },
+      h('input', { type: 'date', name: 'from', value: from, required: true, 'aria-label': 'From', style: { width: 'auto' } }), h('span', { class: 'muted' }, 'to'), h('input', { type: 'date', name: 'to', value: to, required: true, 'aria-label': 'To', style: { width: 'auto' } }), h('button', { type: 'submit' }, 'Use these dates')),
+    r.uncategorized.n ? h('div', { class: 'notice' }, h('span', {}, `${r.uncategorized.n} transaction${r.uncategorized.n === 1 ? '' : 's'} (${money(r.uncategorized.total)}) in this period ${r.uncategorized.n === 1 ? 'has' : 'have'} no category. Categorize them before sharing this report.`), h('button', { class: 'link', onclick: () => { txFilter = { ...blankFilter(), category: 'none', from, to }; location.hash = '#transactions'; } }, 'Categorize them')) : null,
+    sheet);
+};
+
+// ================= start =================
+(async () => {
+  renderShell();
+  put(main, h('p', { class: 'boot' }, 'Loading the books…'));
+  const api = window.claude;
+  if (!api || typeof api.use !== 'function') return put(main, h('div', { class: 'panel empty' }, h('h2', {}, 'Open this page in Claude'), h('p', {}, 'The books are saved with the page in Claude, and this view cannot reach them.')));
+  db = await api.use('db');
+  if (!db) return put(main, h('div', { class: 'panel empty' }, h('h2', {}, 'Sign in to see the books'), h('p', {}, 'The saved data is only available to people signed in to Claude who have been given access to this page.')));
+  api.use('downloads').then((x) => { downloads = x; scheduleRender(); });
+  api.use('user').then(async (u) => { if (!u) return; const w = await u.can('data.write'); if (w === false) { canWrite = false; scheduleRender(); } });
+  const waiting = setTimeout(() => { if (S.ready.size < COLLECTIONS.length) { stale = true; scheduleRender(); } }, 10000);
+  for (const name of COLLECTIONS) {
+    db.collection(name).onSnapshot((snap) => { onData(name, snap); if (S.ready.size === COLLECTIONS.length) { clearTimeout(waiting); stale = false; } },
+      (err) => { clearTimeout(waiting); stale = false; dead = true; canWrite = false; console.error(name, err); scheduleRender(); });
+  }
+  render();
+})();
+</script>
+</body>
+</html>
