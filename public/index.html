@@ -700,8 +700,14 @@ function tideChart(periods) {
 const blankFilter = () => ({ q: '', account: '', category: '', direction: '', from: '', to: '' });
 let txFilter = blankFilter(), txShown = 100;
 function suggestRuleText(description) {
-  const generic = /^(interac|e-transfer|etransfer|e-tfr|transfer|deposit|withdrawal|cheque|chq|atm|pos|purchase|payment|pre-authorized|preauthorized|misc|online|branch|debit|credit|from|to|the|sent|received|bill)$/;
-  const useful = description.toLowerCase().replace(/[^a-z&'.\- ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !generic.test(w) && !PLAIN_WORDS.has(w)).slice(0, 2).join(' ');
+  // The first distinctive word of the description, plus the next word when that is distinctive too.
+  // Only neighbouring words are used, because a rule has to match the text as it is written.
+  const generic = /^(interac|e-transfer|etransfer|e-tfr|transfer|deposit|withdrawal|cheque|chq|atm|pos|purchase|payment|pre-authorized|preauthorized|pre-auth|misc|online|branch|debit|credit|from|to|the|sent|received|bill)$/;
+  const words = description.toLowerCase().replace(/[^a-z&'.\- ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const good = (w) => w && w.length >= 3 && !generic.test(w) && !PLAIN_WORDS.has(w);
+  const at = words.findIndex(good);
+  if (at < 0) return '';
+  const useful = good(words[at + 1]) ? `${words[at]} ${words[at + 1]}` : words[at];
   return useful.length >= 4 ? useful : '';
 }
 async function saveRowEdit(row, patch) {
