@@ -160,8 +160,8 @@ const confirmDialog = (title, message, action) => new Promise((resolve) => {
 const field = (label, input, hint) => h('label', {}, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
 
 // ================= saved data =================
-const S = { v: 0, ready: new Set(), accounts: [], categories: [], rules: [], baseRules: [], batches: [], tx: [], edits: new Map(), bills: [], fixed: [], creditors: [], settings: {} };
-const COLLECTIONS = ['accounts', 'categories', 'rules', 'batches', 'tx', 'edits', 'bills', 'fixed', 'creditors', 'config'];
+const S = { v: 0, ready: new Set(), accounts: [], categories: [], rules: [], baseRules: [], batches: [], tx: [], edits: new Map(), bills: [], fixed: [], creditors: [], reviewed: [], settings: {} };
+const COLLECTIONS = ['accounts', 'categories', 'rules', 'batches', 'tx', 'edits', 'bills', 'fixed', 'creditors', 'config', 'reviewed'];
 let db = null, downloads = null, canWrite = true, stale = false, dead = false;
 
 function onData(name, snap) {
@@ -200,17 +200,17 @@ function D() {
   const rules = [...prep(S.rules, { p: 'pattern', d: 'direction', c: 'category' }), ...prep(S.baseRules, { p: 'p', d: 'd', c: 'c' }), ...prep(builtin, { p: 'p', d: 'd', c: 'c' })];
   const categorize = (text, amount) => { const t = String(text).toLowerCase(), dir = amount >= 0 ? 'in' : 'out'; for (const r of rules) if ((r.dir === 'any' || r.dir === dir) && r.test.test(t)) return r.cat; return null; };
   const rows = [];
-  const add = (id, manual, accountId, raw, source, edit) => {
+  const add = (id, manual, accountId, raw, source, edit, origin, originLabel) => {
     const a = accts.get(accountId);
     if (!a || (edit && edit.del)) return;
     let cat = edit && edit.c !== undefined ? edit.c : raw.c, auto = false;
     if (cat === 'none') cat = null;
     else if (!cat || !cats.has(cat)) { cat = categorize(raw.p, raw.a); auto = Boolean(cat); }
     const c = cat ? cats.get(cat) : null;
-    rows.push({ id, manual, account_id: accountId, account: a.name, separate: Boolean(a.separate) || Boolean(a.archived), date: raw.d, description: raw.p || '(no description)', amount_cents: raw.a, category_id: cat, category: c ? c.name : null, kind: c ? c.kind : null, grp: c ? c.grp || '' : '', notes: edit && edit.n !== undefined ? edit.n : raw.n || '', source, auto });
+    rows.push({ id, manual, account_id: accountId, account: a.name, separate: Boolean(a.separate) || Boolean(a.archived), date: raw.d, description: raw.p || '(no description)', amount_cents: raw.a, category_id: cat, category: c ? c.name : null, kind: c ? c.kind : null, grp: c ? c.grp || '' : '', notes: edit && edit.n !== undefined ? edit.n : raw.n || '', source, auto, origin, originLabel });
   };
-  for (const b of S.batches) (b.rows || []).forEach((r, i) => { const id = `${b.id}.${i}`; add(id, false, b.account, r, b.source || 'csv', S.edits.get(id)); });
-  for (const t of S.tx) add(t.id, true, t.account, t, 'manual', null);
+  for (const b of S.batches) (b.rows || []).forEach((r, i) => { const id = `${b.id}.${i}`; add(id, false, b.account, r, b.source || 'csv', S.edits.get(id), `${b.source || 'csv'}|${b.label || ''}`, b.source === 'tracker' ? 'Tracker workbook' : `Bank file: ${b.label || 'unnamed'}`); });
+  for (const t of S.tx) add(t.id, true, t.account, t, 'manual', null, 'manual', 'Typed in');
   rows.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : x.id < y.id ? 1 : -1));
   const totals = new Map();
   for (const r of rows) totals.set(r.account_id, (totals.get(r.account_id) || 0) + r.amount_cents);
@@ -365,6 +365,77 @@ function extractFile(text, options = {}) {
 function withKeys(rows) { const seen = new Map(); return rows.map((r) => { const base = `${r.d}|${r.a}|${String(r.p).toLowerCase()}`; const n = (seen.get(base) || 0) + 1; seen.set(base, n); return { ...r, key: `${base}|${n}` }; }); }
 
 
+
+// ---- possible duplicates ----
+// Two lines in the same account for the same amount, a day or two apart at most, that came from different
+// places (typed in, the tracker, a bank file) or were typed in twice. Lines from one file are never paired
+// with each other: if the bank lists a payment twice, it happened twice.
+const PLAIN_WORDS = new Set('interac etransfer transfer debit credit direct deposit revere massage masssage wellness wellnes wellne and the inc ltd corp payment payments misc pre auth preauth online bill from for amp wel cen cent canada memo free'.split(' '));
+const keyWords = (text) => new Set(String(text).toLowerCase().replace(/e-transfer/g, 'etransfer').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !PLAIN_WORDS.has(w) && !/^\d+$/.test(w)));
+const sharedWord = (a, b) => { const wb = keyWords(b); for (const w of keyWords(a)) if (wb.has(w)) return w; return null; };
+const daysApart = (a, b) => Math.abs(asDate(a) - asDate(b)) / 86400000;
+function lookAlike(a, b) {
+  if (a.amount_cents !== b.amount_cents || daysApart(a.date, b.date) > 2) return null;
+  if (a.origin === b.origin) return a.manual && b.manual && a.date === b.date && a.description.trim().toLowerCase() === b.description.trim().toLowerCase() ? { strong: true, why: 'Typed in twice with the same details' } : null;
+  const w = sharedWord(a.description, b.description);
+  if (w) return { strong: true, why: `Same amount, and both mention “${w}”` };
+  return a.date === b.date ? { strong: false, why: 'Same amount on the same day, from two different sources' } : null;
+}
+let dupeCache = { v: -1, list: [] };
+function duplicates() {
+  if (dupeCache.v === S.v) return dupeCache.list;
+  const seen = new Set(S.reviewed.map((r) => r.id)), groups = new Map(), list = [];
+  for (const r of D().rows) { const k = `${r.account_id}|${r.amount_cents}`; groups.set(k, [...(groups.get(k) || []), r]); }
+  for (const rows of groups.values()) {
+    if (rows.length < 2) continue;
+    rows.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+    const used = new Set();
+    for (const strongOnly of [true, false]) for (let i = 0; i < rows.length; i++) {
+      if (used.has(i)) continue;
+      for (let j = i + 1; j < rows.length && daysApart(rows[i].date, rows[j].date) <= 2; j++) {
+        if (used.has(j)) continue;
+        const m = lookAlike(rows[i], rows[j]);
+        if (!m || m.strong !== strongOnly) continue;
+        const key = [rows[i].id, rows[j].id].sort().join('~');
+        used.add(i); used.add(j);
+        if (!seen.has(key)) list.push({ key, a: rows[i], b: rows[j], why: m.why });
+        break;
+      }
+    }
+  }
+  list.sort((x, y) => (x.a.date < y.a.date ? 1 : -1));
+  dupeCache = { v: S.v, list };
+  return list;
+}
+const dupeNotice = () => { const n = duplicates().length; return n ? h('div', { class: 'notice' }, h('span', {}, `${n} pair${n === 1 ? '' : 's'} of transactions look like the same payment entered twice.`), h('a', { href: '#duplicates' }, 'Review them')) : null; };
+function duplicatesView() {
+  const list = duplicates();
+  const removeRow = async (t) => { if (t.manual) await db.doc(`tx/${t.id}`).delete(); else { const e = { ...(S.edits.get(t.id) || {}), del: true }; delete e.id; await db.doc(`edits/${t.id}`).set(e); } };
+  const side = (t, other) => h('tr', {},
+    h('td', { class: 'num' }, fmtDate(t.date)),
+    h('td', {}, t.description, h('span', { class: 'sub' }, [t.originLabel, t.category || 'Uncategorized', t.notes].filter(Boolean).join(' · '))),
+    h('td', { class: `amount ${t.amount_cents >= 0 ? 'in' : 'out'}` }, signed(t.amount_cents)),
+    h('td', { style: { textAlign: 'right' } }, canWrite ? h('button', { class: 'danger', onclick: guard(async () => {
+      if (!(await confirmDialog('Delete this one?', `${t.description}, ${signed(t.amount_cents)} on ${fmtDate(t.date)} (${t.originLabel}) will be removed. The other line stays. This cannot be undone.`, 'Delete it'))) return;
+      // A balance that was confirmed against the bank on or after this line's date already allowed for the
+      // double entry, so it stays as it is; otherwise removing the line lowers or raises the balance.
+      const before = S.accounts.find((x) => x.id === t.account_id);
+      const keep = before && before.balance_date && t.date <= before.balance_date;
+      await removeRow(t);
+      if (keep) { const body = { ...before, opening_cents: (before.opening_cents || 0) + t.amount_cents }; delete body.id; await db.doc(`accounts/${before.id}`).set(body); }
+      const acct = D().accounts.find((x) => x.id === t.account_id);
+      toast(`Deleted. ${t.account} ${keep ? 'still shows' : 'now shows'} ${money(acct ? acct.balance_cents : 0)}.`);
+    }) }, 'Delete this one') : null));
+  put(main, head('Possible duplicates', 'Pairs in the same account for the same amount, within two days, that came from different places or were typed in twice. Nothing is removed unless you delete it here.'), statusNote(),
+    list.length ? [h('p', { class: 'small muted', style: { margin: '0 0 16px', maxWidth: '80ch' } }, 'Deleting a duplicate leaves the account’s balance alone when that balance was confirmed against the bank on or after the line’s date; for a newer line the balance changes. If a balance ever stops matching the bank, correct it in Accounts & imports with Edit, “Balance right now”.'),
+      h('div', { class: 'grid' }, list.slice(0, 100).map((p) => h('div', { class: 'panel' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '6px' } }, h('p', {}, h('b', {}, p.a.account), h('span', { class: 'muted' }, `  ${p.why}`)),
+          canWrite ? h('button', { onclick: guard(async () => { await db.doc(`reviewed/${p.key}`).set({ keep: true, on: todayIso() }); toast('Kept both. This pair will not be suggested again.'); }) }, 'Keep both, they are different') : null),
+        h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, side(p.a, p.b), side(p.b, p.a))))))),
+      list.length > 100 ? h('p', { class: 'muted', style: { marginTop: '16px' } }, `Showing the first 100 of ${list.length}. More appear as you work through these.`) : null]
+      : h('div', { class: 'panel empty' }, h('h2', {}, 'No possible duplicates'), h('p', {}, 'Nothing in your books looks like the same payment entered twice.')));
+}
+
 // ================= bank statement PDFs =================
 // Reads bank statement PDFs. Input: pages = [[{ str, x, y, w }]] as pdf.js reports text (y grows upward).
 // Rows are found by the dates in the left-hand date column; the running balance column decides
@@ -497,7 +568,7 @@ const SERVER = !(window.claude && typeof window.claude.use === 'function');
 let me = null;
 const ROUTES = [['overview', 'Overview'], ['transactions', 'Transactions'], ['pay-periods', 'Pay periods'], ['bills', 'Bills & creditors'], ['fixed-costs', 'Fixed costs'], ['reports', 'Reports'], ['accounts', 'Accounts & imports'], ['categories', 'Categories & rules'], ['team', 'Team']];
 const shownRoutes = () => ROUTES.filter((r) => r[0] !== 'team' || (SERVER && me && me.role === 'owner'));
-const views = {};
+const views = { duplicates: duplicatesView };
 let main = null, renderQueued = false, renderPending = false;
 function renderShell() {
   main = h('main', {});
@@ -508,7 +579,7 @@ function renderShell() {
       SERVER && me ? h('div', { class: 'foot who' }, h('b', {}, me.name), h('span', {}, { owner: 'Owner', bookkeeper: 'Bookkeeper', viewer: 'View only' }[me.role]), h('br'), h('button', { onclick: () => changePassword() }, 'Change password'), h('button', { onclick: () => signOut() }, 'Sign out')) : h('div', { class: 'foot' }, 'Test version. Everyone you share this page with sees the same numbers.')),
     main));
 }
-const currentRoute = () => { const id = location.hash.replace(/^#/, ''); return shownRoutes().some((r) => r[0] === id) ? id : 'overview'; };
+const currentRoute = () => { const id = location.hash.replace(/^#/, ''); return shownRoutes().some((r) => r[0] === id) || id === 'duplicates' ? id : 'overview'; };
 function render() {
   renderPending = false;
   if (SERVER && !me) return;
@@ -579,6 +650,7 @@ views.overview = () => {
     head('Overview', null, rangePicker(overviewRange, (n) => { overviewRange = n; render(); })),
     statusNote(),
     overdue.length ? h('div', { class: 'notice' }, h('span', {}, `${overdue.length} bill${overdue.length === 1 ? ' is' : 's are'} overdue, ${money(sum(overdue, (b) => b.amount_cents))} in total.`), h('a', { href: '#bills' }, 'See bills')) : null,
+    dupeNotice(),
     uncategorized ? h('div', { class: 'notice' }, h('span', {}, `${uncategorized} transaction${uncategorized === 1 ? ' has' : 's have'} no category yet, so the totals below are incomplete.`), h('button', { class: 'link', onclick: () => { txFilter = { ...blankFilter(), category: 'none' }; location.hash = '#transactions'; } }, 'Categorize them')) : null,
     h('section', { class: 'standing', 'aria-label': 'Right now' },
       h('div', { class: 'total' }, h('p', {}, banks.length > 1 ? `In the bank across ${banks.length} accounts` : 'In the bank'), h('div', { class: 'figure' }, money(bankTotal())), balanceChart(hist)),
@@ -672,7 +744,7 @@ views.transactions = () => {
     head('Transactions', 'Every bank line. Lines without a category are filed by your rules; change any category here.',
       downloads ? h('button', { onclick: () => saveFile(`revere-transactions-${todayIso()}.csv`, `﻿${rowsToCsv(rows)}`) }, 'Download CSV') : null,
       writeOnly(h('button', { class: 'primary', onclick: addTransaction }, 'Add a transaction'))),
-    statusNote(),
+    statusNote(), dupeNotice(),
     h('div', { class: 'panel' },
       h('div', { class: 'filters' },
         h('input', { type: 'search', placeholder: 'Search name or notes', value: f.q, 'aria-label': 'Search', oninput: set('q', 350) }),
@@ -875,11 +947,14 @@ function importCsv(account) {
     if (through && options.skipLoaded && !resumed) rows = rows.filter((r) => r.d > through);
     const fresh = rows.filter((r) => !have.has(r.key));
     result.fresh = fresh;
+    const hereRows = D().rows.filter((r) => r.account_id === account.id);
+    const alike = fresh.filter((r) => hereRows.some((e) => lookAlike({ amount_cents: r.a, date: r.d, description: r.p, origin: 'new file', manual: false }, e))).length;
     const dates = rows.map((r) => r.d).sort();
     const col = (name, label, value, allowNone = true) => field(label, h('select', { onchange: (e) => { options.mapping = { ...m, ...(options.mapping || {}), [name]: e.target.value === '' ? null : name === 'description' ? [Number(e.target.value)] : Number(e.target.value) }; refresh(); } }, allowNone ? h('option', { value: '' }, 'None') : null, result.columns.map((c) => h('option', { value: c.index, selected: (Array.isArray(value) ? value[0] : value) === c.index }, `${c.name}${c.sample ? ` (e.g. ${String(c.sample).slice(0, 22)})` : ''}`))));
     put(stage,
       resumeAt >= 0 ? h('div', { class: 'notice', style: { margin: 0 } }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.resume, onchange: (e) => { options.resume = e.target.checked; refresh(); } }), h('span', {}, `This file reaches the balance your books show now (${money(acctNow.balance_cents)}) after its first ${resumeAt + 1} line${resumeAt === 0 ? '' : 's'}. Leave those out and carry on from there, so nothing is counted twice.`))) : null,
       pdf ? h('p', { class: 'small' }, pdf.hasBalance ? (pdf.mismatched ? h('span', { class: 'out' }, `${pdf.mismatched} line${pdf.mismatched === 1 ? ' does' : 's do'} not agree with the statement’s running balance. Check the amounts below against the PDF before importing.`) : `Checked: all ${pdf.rows.length} lines agree with the statement’s own running balance.`) : 'This statement has no running balance column, so money in and money out could not be double-checked. Look over the preview before importing.') : null,
+      alike ? h('div', { class: 'notice', style: { margin: 0 } }, h('span', {}, `${alike} of the new lines look like transactions already in this account under different wording. You can still import; they will be listed under Possible duplicates for you to check.`)) : null,
       overlap ? h('div', { class: 'notice', style: { margin: 0 } }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.skipLoaded, onchange: (e) => { options.skipLoaded = e.target.checked; refresh(); } }), h('span', {}, `${overlap} line${overlap === 1 ? ' is' : 's are'} dated on or before ${fmtDate(through)}, which your tracker workbook already covers. Leave them out so that money is not counted twice.`))) : null,
       h('p', {}, h('b', {}, `${fresh.length.toLocaleString()} new transactions`), dates.length ? ` from ${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}. ` : '. ', h('span', { class: 'muted' }, `Layout: ${result.format}.`), rows.length - fresh.length ? ` ${rows.length - fresh.length} already here and skipped.` : ''),
       h('p', {}, 'Money in ', h('b', { class: 'in' }, money(sum(fresh.filter((r) => r.a > 0), (r) => r.a))), ', money out ', h('b', { class: 'out' }, money(-sum(fresh.filter((r) => r.a < 0), (r) => r.a))), result.closing ? h('span', {}, ', bank balance after the last line ', h('b', {}, money(result.closing.balance_cents))) : null),

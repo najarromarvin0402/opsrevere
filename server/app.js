@@ -120,7 +120,7 @@ app.patch('/api/users/:id', owner, async (req, res) => {
 // transactions, bills...). The server stores them, checks who may change them,
 // and bumps a revision number so every open page can tell when to refresh.
 
-const COLLECTIONS = ['accounts', 'categories', 'rules', 'batches', 'tx', 'edits', 'bills', 'fixed', 'creditors', 'config'];
+const COLLECTIONS = ['accounts', 'categories', 'rules', 'batches', 'tx', 'edits', 'bills', 'fixed', 'creditors', 'config', 'reviewed'];
 const ID = /^[A-Za-z0-9_.~:@+-]{1,120}$/;
 const checkPath = (collection, id) => {
   if (!COLLECTIONS.includes(collection)) throw fail(400, 'Unknown kind of record.');
