@@ -701,7 +701,7 @@ const blankFilter = () => ({ q: '', account: '', category: '', direction: '', fr
 let txFilter = blankFilter(), txShown = 100;
 function suggestRuleText(description) {
   const generic = /^(interac|e-transfer|etransfer|e-tfr|transfer|deposit|withdrawal|cheque|chq|atm|pos|purchase|payment|pre-authorized|preauthorized|misc|online|branch|debit|credit|from|to|the|sent|received|bill)$/;
-  const useful = description.toLowerCase().replace(/[^a-z&'.\- ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !generic.test(w)).slice(0, 2).join(' ');
+  const useful = description.toLowerCase().replace(/[^a-z&'.\- ]+/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !generic.test(w) && !PLAIN_WORDS.has(w)).slice(0, 2).join(' ');
   return useful.length >= 4 ? useful : '';
 }
 async function saveRowEdit(row, patch) {
