@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import express from 'express';
 import { q, tx, SCHEMA } from './db.js';
+import * as activity from './activity.js';
 import { PRODUCTION, hashPassword, verifyPassword, checkPasswordStrength, startSession, endSession, endAllSessions, loadUser, requireRole, csrfGuard, tooManyAttempts, recordAttempt } from './auth.js';
 
 const BUSINESS_NAME = process.env.BUSINESS_NAME || 'Revere Massage & Wellness Centre';
@@ -28,6 +29,7 @@ const userCount = async () => Number((await q(`SELECT COUNT(*) AS n FROM ${SCHEM
 
 app.get('/api/state', async (req, res) => {
   const needsSetup = (await userCount()) === 0;
+  await activity.noteVersion().catch((err) => console.error('Activity log:', err.message));
   res.json({ business: BUSINESS_NAME, needs_setup: needsSetup, setup_code_required: needsSetup && (PRODUCTION || Boolean(SETUP_CODE)), user: req.user ? publicUser(req.user) : null });
 });
 
@@ -47,6 +49,7 @@ app.post('/api/setup', async (req, res) => {
   const { rows } = await q(`INSERT INTO ${SCHEMA}.users (email, name, role, password_hash) SELECT $1, $2, 'owner', $3 WHERE NOT EXISTS (SELECT 1 FROM ${SCHEMA}.users) RETURNING id`, [email, name, hash]);
   if (!rows[0]) throw fail(400, 'Setup is already complete. Sign in instead.');
   await startSession(res, rows[0].id);
+  await activity.record(null, { id: rows[0].id, name }, 'security', 'Created the owner account and signed in', [], { ip: req.ip });
   res.json({ user: { id: rows[0].id, email, name, role: 'owner' } });
 });
 
@@ -56,12 +59,14 @@ app.post('/api/login', async (req, res) => {
   if (await tooManyAttempts(keys)) throw fail(429, 'Too many attempts. Wait 15 minutes and try again.');
   const user = (await q(`SELECT * FROM ${SCHEMA}.users WHERE email = $1`, [email])).rows[0];
   const ok = user && !user.disabled && typeof req.body.password === 'string' && (await verifyPassword(req.body.password, user.password_hash));
-  if (!ok) { await recordAttempt(keys); throw fail(401, 'That email and password do not match.'); }
+  if (!ok) { await recordAttempt(keys); await activity.record(null, user ? { id: user.id, name: user.name } : { id: null, name: 'Unknown visitor' }, 'security', `Failed sign-in attempt for ${email.slice(0, 80) || 'an empty email'}`, [], { ip: req.ip }); throw fail(401, 'That email and password do not match.'); }
   await startSession(res, user.id);
+  await activity.record(null, user, 'security', 'Signed in', [], { ip: req.ip });
   res.json({ user: publicUser(user) });
 });
 
 app.post('/api/logout', async (req, res) => {
+  if (req.user) await activity.record(null, req.user, 'security', 'Signed out');
   await endSession(req, res);
   res.json({ ok: true });
 });
@@ -76,6 +81,7 @@ app.post('/api/me/password', viewer, async (req, res) => {
   await q(`UPDATE ${SCHEMA}.users SET password_hash = $1 WHERE id = $2`, [await hashPassword(req.body.password), user.id]);
   await endAllSessions(user.id);
   await startSession(res, user.id);
+  await activity.record(null, req.user, 'security', 'Changed their own password');
   res.json({ ok: true });
 });
 
@@ -94,6 +100,7 @@ app.post('/api/users', owner, async (req, res) => {
   if (weak) throw fail(400, weak);
   if ((await q(`SELECT 1 FROM ${SCHEMA}.users WHERE email = $1`, [email])).rows[0]) throw fail(400, 'Someone with that email already has an account.');
   await q(`INSERT INTO ${SCHEMA}.users (email, name, role, password_hash) VALUES ($1, $2, $3, $4)`, [email, name, role, await hashPassword(req.body.password)]);
+  await activity.record(null, req.user, 'team', `Added ${name} (${email}) as ${role}`);
   res.json({ ok: true });
 });
 
@@ -112,6 +119,11 @@ app.patch('/api/users/:id', owner, async (req, res) => {
   }
   await q(`UPDATE ${SCHEMA}.users SET role = $1, disabled = $2 WHERE id = $3`, [role, disabled, user.id]);
   if (disabled || req.body.password !== undefined || role !== user.role) await endAllSessions(user.id);
+  const lines = [];
+  if (role !== user.role) lines.push(`role: ${user.role} → ${role}`);
+  if (disabled !== user.disabled) lines.push(disabled ? 'access removed' : 'access restored');
+  if (req.body.password !== undefined) lines.push('password set by an owner');
+  if (lines.length) await activity.record(null, req.user, 'team', `Changed ${user.name}’s account`, lines);
   res.json({ ok: true });
 });
 
@@ -135,6 +147,7 @@ const bump = async (client) => Number((await client.query(`UPDATE ${SCHEMA}.app_
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 app.get('/api/data', viewer, async (req, res) => {
+  await activity.prune().catch((err) => console.error('Activity log:', err.message));
   const rev = Number((await q(`SELECT v FROM ${SCHEMA}.app_state WHERE k = 'rev'`)).rows[0].v);
   if (String(req.query.rev) === String(rev)) return res.json({ rev, unchanged: true });
   const { rows } = await q(`SELECT collection, id, data FROM ${SCHEMA}.docs ORDER BY collection, id`);
@@ -147,35 +160,41 @@ const upsert = (client, collection, id, data, userId) =>
   client.query(`INSERT INTO ${SCHEMA}.docs (collection, id, data, updated_by) VALUES ($1, $2, $3, $4)
                 ON CONFLICT (collection, id) DO UPDATE SET data = EXCLUDED.data, updated_at = now(), updated_by = EXCLUDED.updated_by`, [collection, id, JSON.stringify(data), userId]);
 
+const current = async (c, collection, id) => ((await c.query(`SELECT data FROM ${SCHEMA}.docs WHERE collection = $1 AND id = $2 FOR UPDATE`, [collection, id])).rows[0] || {}).data || null;
+// Saves one record and writes the matching activity entry in the same transaction.
+const save = (user, collection, id, makeNext) => tx(async (c) => {
+  const before = await current(c, collection, id);
+  const after = makeNext(before);
+  if (after === null) await c.query(`DELETE FROM ${SCHEMA}.docs WHERE collection = $1 AND id = $2`, [collection, id]);
+  else await upsert(c, collection, id, after, user.id);
+  if (before || after) {
+    const entry = await activity.describe(c, collection, id, before, after);
+    if (entry) await activity.record(c, user, entry.action, entry.summary, entry.detail, { collection, id });
+  }
+  return bump(c);
+});
+
 app.post('/api/data/:collection', bookkeeper, async (req, res) => {
   checkPath(req.params.collection);
   const data = checkBody(req.body), id = newId();
-  const rev = await tx(async (c) => { await upsert(c, req.params.collection, id, data, req.user.id); return bump(c); });
-  res.json({ id, rev });
+  res.json({ id, rev: await save(req.user, req.params.collection, id, () => data) });
 });
 
 app.put('/api/data/:collection/:id', bookkeeper, async (req, res) => {
   checkPath(req.params.collection, req.params.id);
   const data = checkBody(req.body);
-  const rev = await tx(async (c) => { await upsert(c, req.params.collection, req.params.id, data, req.user.id); return bump(c); });
-  res.json({ rev });
+  res.json({ rev: await save(req.user, req.params.collection, req.params.id, () => data) });
 });
 
 app.patch('/api/data/:collection/:id', bookkeeper, async (req, res) => {
   checkPath(req.params.collection, req.params.id);
   const data = checkBody(req.body);
-  const rev = await tx(async (c) => {
-    const out = await c.query(`UPDATE ${SCHEMA}.docs SET data = data || $3::jsonb, updated_at = now(), updated_by = $4 WHERE collection = $1 AND id = $2`, [req.params.collection, req.params.id, JSON.stringify(data), req.user.id]);
-    if (!out.rowCount) throw fail(404, 'That record no longer exists.');
-    return bump(c);
-  });
-  res.json({ rev });
+  res.json({ rev: await save(req.user, req.params.collection, req.params.id, (before) => { if (!before) throw fail(404, 'That record no longer exists.'); return { ...before, ...data }; }) });
 });
 
 app.delete('/api/data/:collection/:id', bookkeeper, async (req, res) => {
   checkPath(req.params.collection, req.params.id);
-  const rev = await tx(async (c) => { await c.query(`DELETE FROM ${SCHEMA}.docs WHERE collection = $1 AND id = $2`, [req.params.collection, req.params.id]); return bump(c); });
-  res.json({ rev });
+  res.json({ rev: await save(req.user, req.params.collection, req.params.id, () => null) });
 });
 
 // Loads a data file (for example the one made from the Cash Flow Tracker workbook).
@@ -193,9 +212,21 @@ app.post('/api/import', owner, async (req, res) => {
   }
   const rev = await tx(async (c) => {
     for (const [path, body] of entries) { const [collection, id] = path.split('/'); await upsert(c, collection, id, body, req.user.id); }
+    const kinds = {};
+    for (const [path] of entries) kinds[path.split('/')[0]] = (kinds[path.split('/')[0]] || 0) + 1;
+    await activity.record(c, req.user, 'import', `Loaded a data file: ${entries.length} records`, Object.entries(kinds).map(([k, n]) => `${n} ${k}`));
     return bump(c);
   });
   res.json({ rev, loaded: entries.length });
+});
+
+// ---- Activity log (owner only) -------------------------------------------------
+
+app.get('/api/activity', owner, async (req, res) => {
+  await activity.prune().catch((err) => console.error('Activity log:', err.message));
+  const entries = await activity.list({ before: req.query.before, limit: req.query.limit, user: req.query.user, search: req.query.q });
+  const people = (await q(`SELECT id, name FROM ${SCHEMA}.users ORDER BY name`)).rows;
+  res.json({ entries, people });
 });
 
 // ---- The page ---------------------------------------------------------------

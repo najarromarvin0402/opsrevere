@@ -566,8 +566,8 @@ const app = document.getElementById('app');
 // SERVER is true when the page runs on its own site with sign-ins; false when it runs as a page inside Claude.
 const SERVER = !(window.claude && typeof window.claude.use === 'function');
 let me = null;
-const ROUTES = [['overview', 'Overview'], ['transactions', 'Transactions'], ['pay-periods', 'Pay periods'], ['bills', 'Bills & creditors'], ['fixed-costs', 'Fixed costs'], ['reports', 'Reports'], ['accounts', 'Accounts & imports'], ['categories', 'Categories & rules'], ['team', 'Team']];
-const shownRoutes = () => ROUTES.filter((r) => r[0] !== 'team' || (SERVER && me && me.role === 'owner'));
+const ROUTES = [['overview', 'Overview'], ['transactions', 'Transactions'], ['pay-periods', 'Pay periods'], ['bills', 'Bills & creditors'], ['fixed-costs', 'Fixed costs'], ['reports', 'Reports'], ['accounts', 'Accounts & imports'], ['categories', 'Categories & rules'], ['team', 'Team'], ['activity', 'Activity log']];
+const shownRoutes = () => ROUTES.filter((r) => !['team', 'activity'].includes(r[0]) || (SERVER && me && me.role === 'owner'));
 const views = { duplicates: duplicatesView };
 let main = null, renderQueued = false, renderPending = false;
 function renderShell() {
@@ -1221,6 +1221,43 @@ views.team = () => {
             u.id !== me.id ? h('button', { class: u.disabled ? '' : 'danger', onclick: guard(async () => { await call('PATCH', `/api/users/${u.id}`, { disabled: !u.disabled }); toast(u.disabled ? 'Access restored.' : 'Access removed.'); show(); }) }, u.disabled ? 'Restore access' : 'Remove access') : null)))))))));
   });
   show();
+};
+
+// Activity log: read from the server, newest first. Entries older than a month are removed there.
+let logFilter = { user: '', q: '' };
+views.activity = () => {
+  const whenFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const TAG = { add: ['Added', 'good'], change: ['Changed', ''], delete: ['Deleted', 'bad'], import: ['Imported', 'good'], security: ['Sign-in', 'warn'], team: ['Team', 'warn'], system: ['System', ''] };
+  let entries = [], people = [], done = false;
+  const body = h('div', {}), more = h('div', { class: 'more' });
+  const personSelect = h('select', { 'aria-label': 'Person', onchange: (e) => { logFilter.user = e.target.value; load(false); } });
+  const draw = () => {
+    put(personSelect, h('option', { value: '' }, 'Everyone'), people.map((p) => h('option', { value: p.id, selected: String(p.id) === logFilter.user }, p.name)), h('option', { value: 'system', selected: logFilter.user === 'system' }, 'System'));
+    put(body, entries.length ? h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Who'), h('th', {}, 'What happened'))),
+      h('tbody', {}, entries.map((e) => { const [label, cls] = TAG[e.action] || ['Changed', '']; const lines = (e.detail && e.detail.lines) || []; return h('tr', {},
+        h('td', { class: 'num', style: { verticalAlign: 'top' } }, whenFmt.format(new Date(e.at))),
+        h('td', { style: { verticalAlign: 'top', whiteSpace: 'nowrap' } }, e.user_name),
+        h('td', {}, h('span', { class: `tag ${cls}`, style: { marginRight: '8px' } }, label), e.summary, lines.map((l) => h('span', { class: 'sub' }, l)))); })))) : h('p', { class: 'muted', style: { padding: '14px 0' } }, 'Nothing logged matches.'));
+    put(more, !done && entries.length ? h('button', { onclick: () => load(true) }, 'Show older entries') : null);
+  };
+  const load = guard(async (append) => {
+    const params = new URLSearchParams({ limit: '100' });
+    if (logFilter.user) params.set('user', logFilter.user);
+    if (logFilter.q) params.set('q', logFilter.q);
+    if (append && entries.length) params.set('before', entries[entries.length - 1].id);
+    const r = await call('GET', `/api/activity?${params}`);
+    if (currentRoute() !== 'activity') return;
+    entries = append ? entries.concat(r.entries) : r.entries; people = r.people; done = r.entries.length < 100;
+    draw();
+  });
+  let timer;
+  put(main, head('Activity log', 'Every change to the books and the team, sign-ins, and what the system did by itself. Entries are removed automatically once they are a month old.', h('button', { onclick: () => load(false) }, 'Refresh')),
+    h('div', { class: 'panel' },
+      h('div', { class: 'filters', style: { gridTemplateColumns: '1.4fr 1fr' } }, h('input', { type: 'search', placeholder: 'Search the log', value: logFilter.q, 'aria-label': 'Search the log', oninput: (e) => { logFilter.q = e.target.value; clearTimeout(timer); timer = setTimeout(() => load(false), 350); } }), personSelect),
+      body, more));
+  put(body, h('p', { class: 'boot' }, 'Loading…'));
+  load(false);
 };
 
 // After signing in: connect the storage and draw the app.

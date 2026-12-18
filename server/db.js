@@ -32,7 +32,7 @@ function makePool() {
 // Everything lives in its own schema, which Supabase's public Data API does not expose,
 // and row level security is switched on with no policies as a second lock.
 export const SCHEMA = 'revere_books';
-const TABLES = ['users', 'sessions', 'docs', 'login_attempts', 'app_state'];
+const TABLES = ['users', 'sessions', 'docs', 'login_attempts', 'app_state', 'activity'];
 const SETUP = `
 CREATE SCHEMA IF NOT EXISTS ${SCHEMA};
 CREATE TABLE IF NOT EXISTS ${SCHEMA}.users (
@@ -63,6 +63,16 @@ CREATE TABLE IF NOT EXISTS ${SCHEMA}.login_attempts (
 );
 CREATE INDEX IF NOT EXISTS login_attempts_key ON ${SCHEMA}.login_attempts (key, at);
 CREATE TABLE IF NOT EXISTS ${SCHEMA}.app_state (k TEXT PRIMARY KEY, v BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS ${SCHEMA}.activity (
+  id BIGSERIAL PRIMARY KEY,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_id INTEGER,
+  user_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  detail JSONB NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS activity_at ON ${SCHEMA}.activity (at);
 INSERT INTO ${SCHEMA}.app_state (k, v) VALUES ('rev', 0) ON CONFLICT DO NOTHING;
 ${TABLES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
