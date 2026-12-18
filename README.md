@@ -10,7 +10,8 @@ bills, creditors, fixed costs and a stakeholder report. Runs on Vercel with Supa
 - **Pay periods**: clinic income, practitioner payouts, fixed costs due and what is left, per half-month.
 - **Bills & creditors**, **Fixed costs**: the same lists as the Cash Flow Tracker workbook, editable.
 - **Reports**: a stakeholder report for any period. Print it or save it as a PDF.
-- **Accounts & imports**: bank CSV import (RBC, TD, Scotiabank, BMO, CIBC layouts, or map the columns yourself).
+- **Accounts & imports**: import a bank CSV or a PDF statement downloaded from online banking. PDF lines are
+  checked against the statement's own running balance, and an import carries on from the balance the books already show.
 - **Team**: separate sign-ins for owner, bookkeeper and view-only people.
 
 Not in this version yet: the automatic bank connection (Plaid).
@@ -56,6 +57,7 @@ Open http://localhost:3000
 
 - `public/index.html`: the whole interface in one file. The same file also runs as a page inside
   Claude, where it saves to Claude's storage instead of this server.
+- `public/vendor/`: pdf.js (Mozilla, Apache 2.0 licence), used to read PDF statements in the browser.
 - `server/app.js`: sign-in, team, and the API that stores the books as JSON records.
 - `server/db.js`: Postgres connection and tables. `server/auth.js`: passwords (scrypt), sessions, sign-in limits.
 - `index.js`: entry point Vercel loads; run directly it also serves the page locally.

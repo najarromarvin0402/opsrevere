@@ -174,6 +174,18 @@ function onData(name, snap) {
   scheduleRender();
 }
 
+// Wording that banks use on statements, tried after your own rules and the starting rules.
+// Each entry: start of a category name, deposits or payments, text to look for.
+const BUILTIN_RULES = [
+  ['insurance billing', 'in', ['manulife', 'sun life', 'sunlife', 'canada life', 'blue cross', 'pac blue cross', 'croix bleue', 'medavie', 'equitable life', 'grouphealth', 'groupsource', 'chamber grp', 'chamb group', 'nexgenrx', 'telus assure', 'telus adjudicare', 'telus health', 'indalliance', 'industrial alliance', 'gsci', 'green shield', 'greenshield', 'beneva', 'claimsecure', 'coughlin', 'cinup', 'maximum benefit', 'empire life', 'simply benefits', 'rbc medical', 'rwam', 'desjardins', 'ssq', 'johnston group', 'benefits by design', 'worksafe']],
+  ['icbc', 'in', ['icbc', 'insurance corporation of bc']],
+  ['square', 'in', ['square inc', 'square', 'janepayments', 'jane payments', 'moneris', 'stripe']],
+  ['loan payment', 'out', ['fairstone', 'journey capital', 'ondeck', 'journey ondeck']],
+  ['equipment lease', 'out', ['gc leasing', 'leasing']],
+  ['utilities', 'out', ['bc hydro', 'fortis', 'telus', 'rogers', 'shaw']],
+  ['bank fees', 'out', ['service charge', 'monthly fee', 'monthly fees', 'overdraft interest', 'overdraft interest chg', 'nsf']],
+  ['transfer from another account', 'in', ['online transfer in', 'transfer from']],
+];
 // Whole-word match so "cra" does not fire on "crafts".
 const ruleTest = (pattern) => new RegExp(`(^|[^a-z0-9])${String(pattern).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`);
 let derived = { v: -1 };
@@ -183,7 +195,9 @@ function D() {
   const accts = new Map(S.accounts.map((a) => [a.id, a]));
   const prep = (list, key) => list.filter((r) => cats.has(r[key.c]) && !cats.get(r[key.c]).archived).map((r) => ({ dir: r[key.d] || 'any', cat: r[key.c], len: String(r[key.p]).length, test: ruleTest(r[key.p]) })).sort((a, b) => b.len - a.len || (a.dir === 'any') - (b.dir === 'any'));
   // Rules people added here come first, then the starting rules.
-  const rules = [...prep(S.rules, { p: 'pattern', d: 'direction', c: 'category' }), ...prep(S.baseRules, { p: 'p', d: 'd', c: 'c' })];
+  const byName = (start) => (S.categories.find((c) => !c.archived && c.name.toLowerCase().startsWith(start)) || {}).id;
+  const builtin = BUILTIN_RULES.flatMap(([name, d, words]) => { const c = byName(name); return c ? words.map((p) => ({ p, d, c })) : []; });
+  const rules = [...prep(S.rules, { p: 'pattern', d: 'direction', c: 'category' }), ...prep(S.baseRules, { p: 'p', d: 'd', c: 'c' }), ...prep(builtin, { p: 'p', d: 'd', c: 'c' })];
   const categorize = (text, amount) => { const t = String(text).toLowerCase(), dir = amount >= 0 ? 'in' : 'out'; for (const r of rules) if ((r.dir === 'any' || r.dir === dir) && r.test.test(t)) return r.cat; return null; };
   const rows = [];
   const add = (id, manual, accountId, raw, source, edit) => {
@@ -277,7 +291,7 @@ function parseDate(raw, order = 'mdy') {
   if ((m = t.match(/^(\d{4})(\d{2})(\d{2})$/))) return out(m[1], m[2], m[3]);
   if ((m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) return order === 'dmy' ? out(m[3], m[2], m[1]) : out(m[3], m[1], m[2]);
   if ((m = t.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*\.?[-\s,]+(\d{2,4})$/)) && MONTHS[m[2].toLowerCase()]) return out(m[3], MONTHS[m[2].toLowerCase()], m[1]);
-  if ((m = t.match(/^([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/)) && MONTHS[m[1].toLowerCase()]) return out(m[3], MONTHS[m[1].toLowerCase()], m[2]);
+  if ((m = t.match(/^([A-Za-z]{3})[A-Za-z]*\.?[-\s]+(\d{1,2})[-,\s]+(\d{4})$/)) && MONTHS[m[1].toLowerCase()]) return out(m[3], MONTHS[m[1].toLowerCase()], m[2]);
   return null;
 }
 function parseAmount(raw) {
@@ -349,6 +363,132 @@ function extractFile(text, options = {}) {
 }
 // Same line twice on one day gets a running number, so real repeats are kept and re-imports are skipped.
 function withKeys(rows) { const seen = new Map(); return rows.map((r) => { const base = `${r.d}|${r.a}|${String(r.p).toLowerCase()}`; const n = (seen.get(base) || 0) + 1; seen.set(base, n); return { ...r, key: `${base}|${n}` }; }); }
+
+
+// ================= bank statement PDFs =================
+// Reads bank statement PDFs. Input: pages = [[{ str, x, y, w }]] as pdf.js reports text (y grows upward).
+// Rows are found by the dates in the left-hand date column; the running balance column decides
+// whether each line is money in or money out, so it does not matter how a bank lays out its columns.
+function readStatement(pages) {
+  const MONEY = /^\(?-?\$?-?\d{1,3}(?:,?\d{3})*\.\d{2}\)?-?(?:\s?(?:CR|DR))?$/i;
+  const PART_DATE = /^[A-Za-z]{3}[-\s]\d{1,2}[-,]?$/;
+  const isDate = (t) => parseDate(t, 'mdy') !== null || parseDate(t, 'dmy') !== null;
+  const median = (list) => { const s = [...list].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  const toks = [];
+  pages.forEach((items, page) => items.forEach((i) => { const str = String(i.str).trim(); if (str) toks.push({ str, x: i.x, y: i.y, w: i.w, r: i.x + i.w, page }); }));
+
+  // The date column: the x position where most dates sit.
+  const dates = toks.filter((t) => isDate(t.str));
+  if (!dates.length) throw new Error('No dated lines were found in this PDF. If it is a scan or a photo of a paper statement, it cannot be read; download the statement from online banking instead.');
+  const xs = new Map();
+  for (const t of dates) { const k = Math.round(t.x); xs.set(k, (xs.get(k) || 0) + 1); }
+  const anchorX = [...xs.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+  const anchors = dates.filter((t) => Math.abs(t.x - anchorX) < 2.5);
+  const isAnchor = new Set(anchors);
+
+  // Are a row's other cells centred on its date (description lines above and below it), or does the row start at the date?
+  const near = (a) => toks.some((t) => t.page === a.page && !isAnchor.has(t) && t.x > anchorX + 20 && !MONEY.test(t.str) && t.y - a.y > 1.5 && t.y - a.y < 8);
+  const centred = anchors.filter(near).length >= anchors.length * 0.3;
+  const gaps = [];
+  const byPage = new Map();
+  for (const a of anchors) byPage.set(a.page, [...(byPage.get(a.page) || []), a]);
+  for (const list of byPage.values()) { list.sort((a, b) => b.y - a.y); for (let i = 1; i < list.length; i++) gaps.push(list[i - 1].y - list[i].y); }
+  const typical = median(gaps) || 40, tallest = gaps.length ? Math.max(...gaps) : 60;
+
+  const rowOf = new Map(anchors.map((a) => [a, []]));
+  for (const [page, list] of byPage) {
+    const rest = toks.filter((t) => t.page === page && !isAnchor.has(t)).sort((a, b) => b.y - a.y || a.x - b.x);
+    let closed = false; // set once the text under the last row has clearly moved on to something else
+    for (const t of rest) {
+      let owner = null;
+      if (centred) {
+        let best = Infinity;
+        for (const a of list) { const d = Math.abs(a.y - t.y); if (d < best) { best = d; owner = a; } }
+        if (best > typical / 2 + 1) owner = null;
+      } else {
+        for (const a of list) if (a.y - t.y >= -1) owner = a; // lowest date that is at or above this text
+        if (owner) {
+          const last = owner === list[list.length - 1], below = owner.y - t.y;
+          if (last) {
+            if (closed || below > tallest + 1) owner = null;
+            else if (below > 1 && t.x < anchorX + 5 && !isDate(t.str)) { closed = true; owner = null; } // e.g. a totals line starting at the left edge
+          }
+        }
+      }
+      if (owner) rowOf.get(owner).push(t);
+    }
+  }
+
+  // Pull each row apart: money, description, and bits of a second date column to throw away.
+  const rows = [];
+  for (const a of anchors) {
+    const cells = rowOf.get(a);
+    const drop = new Set();
+    for (const t of cells) if (t.x > anchorX + 5 && (PART_DATE.test(t.str) || isDate(t.str))) for (const o of cells) if (Math.abs(o.x - t.x) < 2.5 && (o === t || /^\d{4}$/.test(o.str) || PART_DATE.test(o.str) || isDate(o.str))) drop.add(o);
+    const money = cells.filter((t) => !drop.has(t) && MONEY.test(t.str));
+    const words = cells.filter((t) => !drop.has(t) && !MONEY.test(t.str) && !/^(CAD|USD)$/.test(t.str));
+    rows.push({ a, raw: a.str, money, text: words.sort((p, q) => q.y - p.y || p.x - q.x).map((t) => t.str).join(' ').replace(/\s+/g, ' ').trim() });
+  }
+  rows.sort((p, q) => p.a.page - q.a.page || q.a.y - p.a.y);
+
+  // Money columns: numbers line up on their left or their right edge. Use whichever gives the tidier columns.
+  const allMoney = rows.flatMap((r) => r.money);
+  const cluster = (key) => { const cols = []; for (const t of [...allMoney].sort((p, q) => key(p) - key(q))) { const last = cols[cols.length - 1]; if (last && key(t) - last.at <= 2.5) { last.items.push(t); last.at = key(t); } else cols.push({ at: key(t), items: [t] }); } return cols; };
+  const byLeft = cluster((t) => t.x), byRight = cluster((t) => t.r);
+  const cols = byLeft.length < byRight.length ? byLeft : byRight;
+  const colOf = new Map(); cols.forEach((c, i) => c.items.forEach((t) => colOf.set(t, i)));
+  const used = rows.filter((r) => r.money.length);
+  const big = cols.map((c, i) => ({ i, n: new Set(c.items.map((t) => rows.find((r) => r.money.includes(t)))).size })).filter((c) => c.n >= used.length * 0.6);
+  // The right-most well-filled column is the running balance, unless it is the only money column.
+  const balanceCol = cols.length >= 2 && big.length ? big[big.length - 1].i : -1;
+
+  let order = 'mdy';
+  for (const r of rows) { const m = r.raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}$/); if (m && Number(m[1]) > 12) { order = 'dmy'; break; } if (m && Number(m[2]) > 12) break; }
+  const signOf = (s) => (/^\(.*\)$/.test(s) || /-/.test(s.replace(/\d-\d/g, '')) || /DR$/i.test(s) ? -1 : 1);
+  let list = rows.map((r) => {
+    const bal = r.money.find((t) => colOf.get(t) === balanceCol), amt = r.money.find((t) => colOf.get(t) !== balanceCol && cols[colOf.get(t)].items.length >= 2) || r.money.find((t) => colOf.get(t) !== balanceCol);
+    return { d: parseDate(r.raw, order), p: r.text.slice(0, 200), bal: bal ? parseAmount(bal.str) : null, amt: amt ? Math.abs(parseAmount(amt.str)) : null, explicit: amt ? signOf(amt.str) : 0, col: amt ? colOf.get(amt) : -1 };
+  }).filter((r) => r.d && (r.bal !== null || r.amt !== null));
+  if (!list.length) throw new Error('No transactions could be read from this PDF.');
+
+  // Oldest first or newest first? Whichever way makes the balances add up.
+  const fits = (seq) => { let n = 0; for (let i = 1; i < seq.length; i++) if (seq[i].bal !== null && seq[i - 1].bal !== null && seq[i].amt !== null && Math.abs(seq[i].bal - seq[i - 1].bal) === seq[i].amt) n++; return n; };
+  const up = fits(list), down = fits([...list].reverse());
+  if (down > up || (down === up && list[0].d > list[list.length - 1].d)) list = list.reverse();
+
+  // First pass: lines whose amount agrees with the change in balance teach us which column means "out".
+  const colSign = new Map();
+  for (let i = 1; i < list.length; i++) { const r = list[i], prev = list[i - 1]; if (r.bal !== null && prev.bal !== null && r.amt !== null && Math.abs(r.bal - prev.bal) === r.amt && r.amt) { const v = colSign.get(r.col) || 0; colSign.set(r.col, v + Math.sign(r.bal - prev.bal)); } }
+  const out = []; let opening = null, unchecked = 0, mismatched = 0;
+  list.forEach((r, i) => {
+    const prev = i ? list[i - 1] : null;
+    const delta = prev && prev.bal !== null && r.bal !== null ? r.bal - prev.bal : null;
+    let a, ok = false;
+    if (r.amt === null) {
+      if (delta === null || delta === 0) { if (i === 0) opening = { date: r.d, balance_cents: r.bal }; return; } // a "balance forward" line
+      a = delta;
+    } else if (delta !== null && Math.abs(delta) === r.amt) { a = delta; ok = true; }
+    else {
+      const learned = Math.sign(colSign.get(r.col) || 0);
+      a = r.amt * (r.explicit < 0 ? -1 : cols.length - (balanceCol >= 0 ? 1 : 0) > 1 && learned ? learned : 1);
+      if (delta !== null) mismatched++; else unchecked++;
+    }
+    if (a) out.push({ d: r.d, a, p: r.p || '(no description)', balance: r.bal, ok });
+  });
+  const lastBal = [...list].reverse().find((r) => r.bal !== null);
+  return { rows: out, opening, closing: lastBal ? { date: lastBal.d, balance_cents: lastBal.bal } : null, mismatched, unchecked, hasBalance: balanceCol >= 0, centred };
+}
+
+let pdfLib = null;
+async function pdfPages(file) {
+  if (!pdfLib) { pdfLib = await import('/vendor/pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs'; }
+  let doc;
+  try { doc = await pdfLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise; }
+  catch (err) { throw new Error(err && err.name === 'PasswordException' ? 'This PDF is password protected. Save an unprotected copy from online banking and try again.' : 'This file could not be opened as a PDF.'); }
+  const pages = [];
+  for (let n = 1; n <= doc.numPages; n++) { const content = await (await doc.getPage(n)).getTextContent(); pages.push(content.items.filter((i) => i.str && i.str.trim()).map((i) => ({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }))); }
+  return pages;
+}
 
 // ================= shell =================
 const app = document.getElementById('app');
@@ -707,29 +847,46 @@ function editAccount(a) {
     } });
 }
 function importCsv(account) {
-  let text = '', fileName = '', result = null;
-  const options = { mapping: null, dateOrder: null, flipSign: account.type === 'credit', skipLoaded: true };
+  let text = '', fileName = '', result = null, pdf = null;
+  const options = { mapping: null, dateOrder: null, flipSign: account.type === 'credit', skipLoaded: true, resume: true };
   const stage = h('div', { class: 'form' });
   const through = S.batches.some((b) => b.account === account.id && b.source === 'tracker') ? S.settings.tracker_through : null;
   const existingKeys = () => new Set(withKeys(D().rows.filter((r) => r.account_id === account.id).map((r) => ({ d: r.date, a: r.amount_cents, p: r.description })).reverse()).map((r) => r.key));
   const refresh = () => {
-    try { result = extractFile(text, options); } catch (err) { result = null; return put(stage, h('p', { class: 'error' }, err.message)); }
+    if (pdf) {
+      const f = options.flipSign ? -1 : 1;
+      result = { pdf: true, format: 'PDF statement', columns: [], mapping: {}, dateOrder: 'mdy', skipped: 0, firstSkipped: '', rows: pdf.rows.map((r) => ({ d: r.d, a: r.a * f, p: r.p, balance: r.balance === null ? null : r.balance * f })), closing: pdf.closing && pdf.closing.balance_cents !== null ? { date: pdf.closing.date, balance_cents: pdf.closing.balance_cents * f } : null };
+    } else {
+      try { result = extractFile(text, options); } catch (err) { result = null; return put(stage, h('p', { class: 'error' }, err.message)); }
+    }
     const m = result.mapping, have = existingKeys();
     let rows = withKeys(result.rows);
-    const overlap = through ? rows.filter((r) => r.d <= through).length : 0;
-    if (through && options.skipLoaded) rows = rows.filter((r) => r.d > through);
+    // If the file carries a running balance and one of its lines ends on the balance the books show now,
+    // everything up to that line is already in the books: carry on from there.
+    const acctNow = D().accounts.find((x) => x.id === account.id), hasRows = D().rows.some((r) => r.account_id === account.id);
+    let resumeAt = -1;
+    if (hasRows && acctNow && rows.length > 1 && rows.every((r) => r.balance !== null)) {
+      if (rows[0].d > rows[rows.length - 1].d) rows = rows.reverse();
+      for (let i = 0; i < rows.length; i++) if (rows[i].balance === acctNow.balance_cents) resumeAt = i;
+    }
+    const resumed = resumeAt >= 0 && options.resume;
+    if (resumed) rows = rows.slice(resumeAt + 1);
+    const overlap = through && !resumed ? rows.filter((r) => r.d <= through).length : 0;
+    if (through && options.skipLoaded && !resumed) rows = rows.filter((r) => r.d > through);
     const fresh = rows.filter((r) => !have.has(r.key));
     result.fresh = fresh;
     const dates = rows.map((r) => r.d).sort();
     const col = (name, label, value, allowNone = true) => field(label, h('select', { onchange: (e) => { options.mapping = { ...m, ...(options.mapping || {}), [name]: e.target.value === '' ? null : name === 'description' ? [Number(e.target.value)] : Number(e.target.value) }; refresh(); } }, allowNone ? h('option', { value: '' }, 'None') : null, result.columns.map((c) => h('option', { value: c.index, selected: (Array.isArray(value) ? value[0] : value) === c.index }, `${c.name}${c.sample ? ` (e.g. ${String(c.sample).slice(0, 22)})` : ''}`))));
     put(stage,
+      resumeAt >= 0 ? h('div', { class: 'notice', style: { margin: 0 } }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.resume, onchange: (e) => { options.resume = e.target.checked; refresh(); } }), h('span', {}, `This file reaches the balance your books show now (${money(acctNow.balance_cents)}) after its first ${resumeAt + 1} line${resumeAt === 0 ? '' : 's'}. Leave those out and carry on from there, so nothing is counted twice.`))) : null,
+      pdf ? h('p', { class: 'small' }, pdf.hasBalance ? (pdf.mismatched ? h('span', { class: 'out' }, `${pdf.mismatched} line${pdf.mismatched === 1 ? ' does' : 's do'} not agree with the statement’s running balance. Check the amounts below against the PDF before importing.`) : `Checked: all ${pdf.rows.length} lines agree with the statement’s own running balance.`) : 'This statement has no running balance column, so money in and money out could not be double-checked. Look over the preview before importing.') : null,
       overlap ? h('div', { class: 'notice', style: { margin: 0 } }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.skipLoaded, onchange: (e) => { options.skipLoaded = e.target.checked; refresh(); } }), h('span', {}, `${overlap} line${overlap === 1 ? ' is' : 's are'} dated on or before ${fmtDate(through)}, which your tracker workbook already covers. Leave them out so that money is not counted twice.`))) : null,
       h('p', {}, h('b', {}, `${fresh.length.toLocaleString()} new transactions`), dates.length ? ` from ${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}. ` : '. ', h('span', { class: 'muted' }, `Layout: ${result.format}.`), rows.length - fresh.length ? ` ${rows.length - fresh.length} already here and skipped.` : ''),
       h('p', {}, 'Money in ', h('b', { class: 'in' }, money(sum(fresh.filter((r) => r.a > 0), (r) => r.a))), ', money out ', h('b', { class: 'out' }, money(-sum(fresh.filter((r) => r.a < 0), (r) => r.a))), result.closing ? h('span', {}, ', bank balance after the last line ', h('b', {}, money(result.closing.balance_cents))) : null),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Description'), h('th', {}, 'Will be filed as'), h('th', { class: 'amount' }, 'Amount'))),
         h('tbody', {}, fresh.slice(0, 7).map((r) => { const c = D().categorize(r.p, r.a); return h('tr', {}, h('td', { class: 'num' }, fmtDate(r.d)), h('td', {}, r.p), h('td', {}, c ? D().cats.get(c).name : h('span', { class: 'tag warn' }, 'Uncategorized')), h('td', { class: `amount ${r.a >= 0 ? 'in' : 'out'}` }, signed(r.a))); }))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: options.flipSign, onchange: (e) => { options.flipSign = e.target.checked; refresh(); } }), h('span', {}, 'Money in and money out look swapped: flip them (common for credit card files)')),
-      h('details', {}, h('summary', {}, 'Columns look wrong? Adjust them'), h('div', { class: 'form', style: { marginTop: '12px' } },
+      result.pdf ? null : h('details', {}, h('summary', {}, 'Columns look wrong? Adjust them'), h('div', { class: 'form', style: { marginTop: '12px' } },
         h('div', { class: 'row' }, col('date', 'Date column', m.date, false), col('description', 'Description column', m.description)),
         h('div', { class: 'row' }, col('amount', 'Amount column (one signed number)', m.amount), col('balance', 'Running balance column', m.balance)),
         h('div', { class: 'row' }, col('debit', 'Withdrawals column', m.debit), col('credit', 'Deposits column', m.credit)),
@@ -738,8 +895,17 @@ function importCsv(account) {
   };
   openDialog({ title: `Import a bank file into ${account.name}`, wide: true, submit: 'Import transactions',
     body: h('div', { class: 'form' },
-      h('p', { class: 'muted' }, 'In online banking, download the account’s transactions as CSV, then choose that file here. RBC, TD, Scotiabank, BMO and CIBC layouts are recognized, and you can correct the columns for any other bank. Importing overlapping dates twice is safe.'),
-      h('input', { type: 'file', accept: '.csv,.txt,text/csv', 'aria-label': 'Bank CSV file', onchange: async (e) => { const file = e.target.files[0]; if (!file) return; fileName = file.name; text = await file.text(); options.mapping = null; options.dateOrder = null; refresh(); } }), stage),
+      h('p', { class: 'muted' }, SERVER ? 'Choose a file downloaded from online banking: a CSV of the account’s transactions, or a PDF statement. A PDF must be the bank’s own download, not a scan or photo. Importing overlapping dates twice is safe.' : 'In online banking, download the account’s transactions as CSV, then choose that file here. Importing overlapping dates twice is safe.'),
+      h('input', { type: 'file', accept: SERVER ? '.csv,.txt,.pdf,text/csv,application/pdf' : '.csv,.txt,text/csv', 'aria-label': 'Bank file', onchange: async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        fileName = file.name; text = ''; pdf = null; result = null; options.mapping = null; options.dateOrder = null; options.resume = true;
+        if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+          if (!SERVER) return put(stage, h('p', { class: 'error' }, 'PDF statements can be imported in the full site, not in this test page.'));
+          put(stage, h('p', { class: 'muted' }, 'Reading the statement…'));
+          try { pdf = readStatement(await pdfPages(file)); text = 'pdf'; } catch (err) { return put(stage, h('p', { class: 'error' }, err.message)); }
+        } else text = await file.text();
+        refresh();
+      } }), stage),
     onSubmit: async () => {
       if (!text || !result) throw new Error('Choose a bank file first.');
       const fresh = result.fresh || [];
