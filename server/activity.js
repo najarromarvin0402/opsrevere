@@ -1,6 +1,6 @@
 // Activity log: who changed what, and what the system did by itself.
 // Entries are written on the server inside the same database transaction as the change they describe,
-// and are removed once they are a month old.
+// and are removed once they are a year old.
 import { q, SCHEMA } from './db.js';
 
 const money = (c) => `${c < 0 ? '−' : ''}$${(Math.abs(Number(c) || 0) / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -85,14 +85,19 @@ export async function record(client, who, action, summary, detail = [], extra = 
   );
 }
 
-// Removes entries older than a month. Runs at most once an hour per running copy of the app.
+// Keeps the log small enough for a free database: entries are removed once they are a year old, and the
+// log never holds more than MAX_ENTRIES (oldest go first). Runs at most once an hour per running copy of the app.
+const KEEP = "interval '12 months'";
+const MAX_ENTRIES = 50000; // roughly 25 MB at most
 let lastPrune = 0;
 export async function prune(force = false) {
   if (!force && Date.now() - lastPrune < 3600_000) return 0;
   lastPrune = Date.now();
-  const { rowCount } = await q(`DELETE FROM ${SCHEMA}.activity WHERE at < now() - interval '1 month'`);
-  if (rowCount) await record(null, null, 'system', `Removed ${rowCount} log entr${rowCount === 1 ? 'y' : 'ies'} more than a month old`);
-  return rowCount;
+  const old = (await q(`DELETE FROM ${SCHEMA}.activity WHERE at < now() - ${KEEP}`)).rowCount;
+  const extra = (await q(`DELETE FROM ${SCHEMA}.activity WHERE id <= (SELECT id FROM ${SCHEMA}.activity ORDER BY id DESC OFFSET ${MAX_ENTRIES} LIMIT 1)`)).rowCount;
+  if (old) await record(null, null, 'system', `Removed ${old} log entr${old === 1 ? 'y' : 'ies'} more than a year old`);
+  if (extra) await record(null, null, 'system', `Removed the ${extra} oldest log entr${extra === 1 ? 'y' : 'ies'} to keep the log under ${MAX_ENTRIES.toLocaleString('en-CA')} entries`);
+  return old + extra;
 }
 
 // Notes a new version of the app the first time it runs (Vercel tells the app which commit it was built from).

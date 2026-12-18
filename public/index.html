@@ -1229,7 +1229,7 @@ views.team = () => {
   show();
 };
 
-// Activity log: read from the server, newest first. Entries older than a month are removed there.
+// Activity log: read from the server, newest first. Entries older than a year are removed there.
 let logFilter = { user: '', q: '' };
 views.activity = () => {
   const whenFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -1258,7 +1258,7 @@ views.activity = () => {
     draw();
   });
   let timer;
-  put(main, head('Activity log', 'Every change to the books and the team, sign-ins, and what the system did by itself. Entries are removed automatically once they are a month old.', h('button', { onclick: () => load(false) }, 'Refresh')),
+  put(main, head('Activity log', 'Every change to the books and the team, sign-ins, and what the system did by itself. Entries are removed automatically once they are a year old.', h('button', { onclick: () => load(false) }, 'Refresh')),
     h('div', { class: 'panel' },
       h('div', { class: 'filters', style: { gridTemplateColumns: '1.4fr 1fr' } }, h('input', { type: 'search', placeholder: 'Search the log', value: logFilter.q, 'aria-label': 'Search the log', oninput: (e) => { logFilter.q = e.target.value; clearTimeout(timer); timer = setTimeout(() => load(false), 350); } }), personSelect),
       body, more));

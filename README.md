@@ -16,7 +16,8 @@ bills, creditors, fixed costs and a stakeholder report. Runs on Vercel with Supa
   checked against the statement's own running balance, and an import carries on from the balance the books already show.
 - **Team**: separate sign-ins for owner, bookkeeper and view-only people.
 - **Activity log** (owners): every change with who made it and what changed, sign-ins, and what the system did
-  by itself (app updates, log clean-up). Entries are removed once they are a month old.
+  by itself (app updates, log clean-up). Entries are removed once they are a year old, and the
+  log is capped at 50,000 entries so it stays a small part of a free Supabase database.
 
 Not in this version yet: the automatic bank connection (Plaid).
 
