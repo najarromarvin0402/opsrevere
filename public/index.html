@@ -249,7 +249,17 @@ function periodStats(p) {
   const pract = -sum(rows.filter((r) => r.grp === 'Practitioner payouts'), (r) => r.amount_cents);
   const fixed = fixedForPeriod(p);
   const t = todayIso();
-  return { ...p, count: rows.length, clinic, pract, fixed, left: clinic - pract - fixed,
+  // Net profit, from what actually went through the bank. Money in is clinic income (plus anything still
+  // uncategorized); costs are split by category group. Loan payments and owner pay are kept apart: they
+  // take cash out, but they are not a cost of running the clinic.
+  const op = rows.filter(isOperating);
+  const cost = (test) => -sum(op.filter((r) => r.kind !== 'income' && !(r.kind === null && r.amount_cents > 0) && test(r)), (r) => r.amount_cents);
+  const income = sum(op.filter((r) => r.kind === 'income' || (r.kind === null && r.amount_cents > 0)), (r) => r.amount_cents);
+  const FINANCING = ['Loan payments', 'Owner pay & repayments'];
+  const costs = { pract: cost((r) => r.grp === 'Practitioner payouts'), wages: cost((r) => r.grp === 'Staff wages'), taxes: cost((r) => r.grp === 'Taxes'), financing: cost((r) => FINANCING.includes(r.grp)) };
+  costs.other = cost(() => true) - costs.pract - costs.wages - costs.taxes - costs.financing;
+  const profit = income - costs.pract - costs.wages - costs.other - costs.taxes;
+  return { ...p, count: rows.length, clinic, pract, fixed, left: clinic - pract - fixed, income, costs, profit, after_financing: profit - costs.financing, uncategorized: rows.filter((r) => !r.category_id).length,
     owner_in: sum(rows.filter((r) => r.kind === 'transfer' && r.amount_cents > 0), (r) => r.amount_cents),
     money_in: sum(rows.filter((r) => isOperating(r) && r.amount_cents > 0), (r) => r.amount_cents),
     money_out: -sum(rows.filter((r) => isOperating(r) && r.amount_cents < 0), (r) => r.amount_cents),
@@ -665,6 +675,7 @@ views.overview = () => {
       h('div', {}, h('dt', {}, 'Paid to practitioners'), h('dd', { class: 'out' }, money(cur.pract)), h('small', {}, cur.clinic ? `${Math.round((cur.pract / cur.clinic) * 100)}% of clinic income` : '')),
       h('div', {}, h('dt', {}, 'Fixed costs due'), h('dd', {}, money(cur.fixed)), h('small', {}, 'Rent, bills, wages, loans, owner pay')),
       h('div', {}, h('dt', {}, cur.left >= 0 ? 'Left over' : 'Short by'), h('dd', { class: cur.left >= 0 ? 'in' : 'out' }, money(Math.abs(cur.left))), h('small', {}, billsDue ? `${money(billsDue)} of unpaid bills due this period` : 'Clinic income minus the two before'))),
+    h('p', { class: 'small muted', style: { margin: '-8px 0 20px' } }, `Net profit so far this pay period, from what actually cleared the bank: `, h('b', { class: cur.profit >= 0 ? 'in' : 'out' }, signed(cur.profit)), '. ', h('a', { href: '#pay-periods' }, 'See every pay period')),
     h('div', { class: 'grid two gap' },
       h('div', { class: 'panel' }, h('h2', {}, 'Pay period by pay period'), h('p', {}, 'Money in rises above the line, money out falls below it. Owner and loan money is left out.'), tideChart(periodList(0).slice(-12))),
       h('div', { class: 'panel' }, h('h2', {}, 'Where money went'), h('p', {}, `${overviewRange}: ${money(moneyOut)} out, ${money(moneyIn)} in${ownerIn ? `, ${signed(ownerIn)} owner and loan money` : ''}`), bars(groups, 'expense'), h('h2', { style: { margin: '22px 0 12px' } }, 'Where money came from'), bars(sources, 'income'))),
@@ -805,9 +816,23 @@ function editTransaction(t) {
 
 // ================= pay periods =================
 views['pay-periods'] = () => {
-  const list = periodList(2);
+  const list = periodList(2), past = list.filter((p) => !p.future), unc = sum(past, (p) => p.uncategorized);
+  const total = (f) => sum(past, f), pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%`.replace('-', '−') : '');
+  const cell = (v, cls = '') => h('td', { class: `amount ${cls}` }, v);
   put(main, head('Pay periods', 'Each half-month at a glance, worked out from your transactions and fixed costs. Nothing to type here.'), statusNote(),
-    h('div', { class: 'panel' }, h('div', { class: 'tablewrap' }, h('table', {},
+    unc ? h('div', { class: 'notice' }, h('span', {}, `${unc} transaction${unc === 1 ? ' has' : 's have'} no category yet. Uncategorized payments are counted under “Fixed and other costs” until you file them.`), h('button', { class: 'link', onclick: () => { txFilter = { ...blankFilter(), category: 'none' }; location.hash = '#transactions'; } }, 'Categorize them')) : null,
+    h('div', { class: 'panel gap' }, h('h2', {}, 'Net profit by pay period'), h('p', {}, 'What actually went through the bank: clinic income minus what it cost to run the clinic.'),
+      h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Pay period'), h('th', { class: 'amount' }, 'Clinic income'), h('th', { class: 'amount' }, 'Practitioner payouts'), h('th', { class: 'amount' }, 'Staff wages'), h('th', { class: 'amount' }, 'Fixed and other costs'), h('th', { class: 'amount' }, 'Taxes'), h('th', { class: 'amount' }, 'Net profit'), h('th', { class: 'amount' }, 'Loan payments and owner pay'), h('th', { class: 'amount' }, 'Left after those'))),
+        h('tbody', {}, past.map((p) => h('tr', { class: p.current ? 'now' : '' },
+          h('td', {}, p.label, p.current ? h('span', { class: 'sub' }, 'In progress') : null),
+          cell(money(p.income)), cell(money(p.costs.pract)), cell(money(p.costs.wages)), cell(money(p.costs.other)), cell(money(p.costs.taxes)),
+          h('td', { class: `amount ${p.profit >= 0 ? 'in' : 'out'}` }, signed(p.profit), h('span', { class: 'sub' }, p.income ? `${pct(p.profit, p.income)} of income` : '')),
+          cell(money(p.costs.financing)), cell(signed(p.after_financing), p.after_financing >= 0 ? 'in' : 'out'))),
+          past.length > 1 ? h('tr', { class: 'sum' }, h('td', {}, 'All periods'), cell(money(total((p) => p.income))), cell(money(total((p) => p.costs.pract))), cell(money(total((p) => p.costs.wages))), cell(money(total((p) => p.costs.other))), cell(money(total((p) => p.costs.taxes))),
+            cell(signed(total((p) => p.profit)), total((p) => p.profit) >= 0 ? 'in' : 'out'), cell(money(total((p) => p.costs.financing))), cell(signed(total((p) => p.after_financing)), total((p) => p.after_financing) >= 0 ? 'in' : 'out')) : null))),
+      h('p', { class: 'small muted', style: { marginTop: '12px', maxWidth: '86ch' } }, 'Net profit is before loan payments and owner pay, which take cash out but are not a cost of running the clinic. Owner advances and loans received are not income and are left out. Fixed and other costs includes credit card payments. These are cash amounts on the day they cleared the bank, GST included, so this is not the profit figure for a tax return.')),
+    h('div', { class: 'panel' }, h('h2', {}, 'Plan and bank balance'), h('p', {}, 'Clinic income against what the Fixed costs page says is due, and where the bank balance ended.'), h('div', { class: 'tablewrap' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Pay period'), h('th', { class: 'amount' }, 'Money in from clinic'), h('th', { class: 'amount' }, 'Paid to practitioners'), h('th', { class: 'amount' }, 'Fixed costs due'), h('th', { class: 'amount' }, 'Left over (or short)'), h('th', { class: 'amount' }, 'Loans / owner money in'), h('th', { class: 'amount' }, 'Bank balance at end'))),
       h('tbody', {}, list.map((p) => h('tr', { class: p.current ? 'now' : '' },
         h('td', {}, p.label, p.current ? h('span', { class: 'sub' }, 'In progress') : p.future ? h('span', { class: 'sub' }, 'Coming up') : null),

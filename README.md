@@ -9,7 +9,8 @@ bills, creditors, fixed costs and a stakeholder report. Runs on Vercel with Supa
 - **Transactions**: every bank line with a category; rules file new lines automatically.
 - **Possible duplicates**: pairs in one account for the same amount within two days that came from different
   sources (or were typed in twice), to keep or delete. Lines from the same bank file are never paired.
-- **Pay periods**: clinic income, practitioner payouts, fixed costs due and what is left, per half-month.
+- **Pay periods**: net profit for each half-month from what actually cleared the bank (clinic income minus
+  practitioner payouts, wages, fixed and other costs, and taxes), plus the plan against fixed costs due.
 - **Bills & creditors**, **Fixed costs**: the same lists as the Cash Flow Tracker workbook, editable.
 - **Reports**: a stakeholder report for any period. Print it or save it as a PDF.
 - **Accounts & imports**: import a bank CSV or a PDF statement downloaded from online banking. PDF lines are
